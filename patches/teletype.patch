@@ -1,0 +1,596 @@
+--- a/libavr32/asf/common/services/usb/uhc/uhc.c
++++ b/libavr32/asf/common/services/usb/uhc/uhc.c
+@@ -89,6 +89,8 @@
+ 
+ //! Number of enumeration try
+ static uint8_t uhc_enum_try;
++static uint8_t config_index;
++static void read_config_header(void);
+ 
+ //! Maximum try to enumerate a device
+ #define UHC_ENUM_NB_TRY 4
+@@ -278,6 +280,8 @@
+ 		}
+ 		// Abort all transfers (endpoint control and other) and free pipe(s)
+ 		uhd_ep_free(dev->address, 0xFF);
++		// During SET_ADDRESS the control pipe can still target address zero.
++		if (dev->address) uhd_ep_free(0, 0xFF);
+ 
+ 		// Disable all USB interfaces (this includes HUB interface)
+ 		for (uint8_t i = 0; i < UHC_NB_UHI; i++) {
+@@ -336,6 +340,7 @@
+ static void uhc_enumeration_step4(void)
+ {
+ 	uhc_dev_enum->speed = uhd_get_speed();
++	ecm_speed(uhc_dev_enum->speed);
+ 	uhc_enable_timeout_callback(100, uhc_enumeration_step5);
+ }
+ 
+@@ -543,8 +548,6 @@
+ 		uhd_trans_status_t status,
+ 		uint16_t payload_trans)
+ {
+-	usb_setup_req_t req;
+-	uint8_t conf_num;
+ 	UNUSED(add);
+ 
+ 	if ((status != UHD_TRANS_NOERROR) || (payload_trans != sizeof(usb_dev_desc_t))
+@@ -553,13 +556,18 @@
+ 				UHC_ENUM_DISCONNECT:UHC_ENUM_FAIL);
+ 		return;
+ 	}
+-	// Choose USB device configuration
+-	if (uhc_dev_enum->dev_desc.bNumConfigurations > 1) {
+-		conf_num = UHC_DEVICE_CONF(uhc_dev_enum);
+-	} else {
+-		conf_num = 1;
+-	}
+-
++	if (!uhc_dev_enum->dev_desc.bNumConfigurations) {
++		uhc_enumeration_error(UHC_ENUM_FAIL);
++		return;
++	}
++	config_index = 0;
++	read_config_header();
++}
++
++static void read_config_header(void)
++{
++	usb_setup_req_t req;
++	ecm_scan(config_index);
+ 	uhc_dev_enum->conf_desc = malloc(sizeof(usb_conf_desc_t));
+ 	if (uhc_dev_enum->conf_desc == NULL) {
+ 		Assert(false);
+@@ -569,7 +577,7 @@
+ 	// Send USB device descriptor request
+ 	req.bmRequestType = USB_REQ_RECIP_DEVICE|USB_REQ_TYPE_STANDARD|USB_REQ_DIR_IN;
+ 	req.bRequest = USB_REQ_GET_DESCRIPTOR;
+-	req.wValue = (USB_DT_CONFIGURATION << 8) | (conf_num - 1);
++	req.wValue = (USB_DT_CONFIGURATION << 8) | config_index;
+ 	req.wIndex = 0;
+ 	req.wLength = sizeof(usb_conf_desc_t);
+ 	if (!uhd_setup_request(UHC_DEVICE_ENUM_ADD,
+@@ -595,7 +603,6 @@
+ 		uhd_trans_status_t status,
+ 		uint16_t payload_trans)
+ {
+-	uint8_t conf_num;
+ 	uint16_t conf_size;
+ 	uint16_t bus_power = 0;
+ 	usb_setup_req_t req;
+@@ -643,8 +650,11 @@
+ 
+ 	// Save information about USB configuration descriptor size
+ 	conf_size = le16_to_cpu(uhc_dev_enum->conf_desc->wTotalLength);
+-	conf_num = uhc_dev_enum->conf_desc->bConfigurationValue;
+-	Assert(conf_num);
++	if (conf_size < sizeof(usb_conf_desc_t) || conf_size > 1024 ||
++			!uhc_dev_enum->conf_desc->bConfigurationValue) {
++		uhc_enumeration_error(UHC_ENUM_FAIL);
++		return;
++	}
+ 	// Re alloc USB configuration descriptor
+ 	free(uhc_dev_enum->conf_desc);
+ 	uhc_dev_enum->conf_desc = malloc(conf_size);
+@@ -658,7 +668,7 @@
+ 			USB_REQ_RECIP_DEVICE | USB_REQ_TYPE_STANDARD |
+ 			USB_REQ_DIR_IN;
+ 	req.bRequest = USB_REQ_GET_DESCRIPTOR;
+-	req.wValue = (USB_DT_CONFIGURATION << 8) | (conf_num - 1);
++	req.wValue = (USB_DT_CONFIGURATION << 8) | config_index;
+ 	req.wIndex = 0;
+ 	req.wLength = conf_size;
+ 	if (!uhd_setup_request(UHC_DEVICE_ENUM_ADD,
+@@ -718,6 +728,11 @@
+ 		}
+ 	}
+ 	if (!b_conf_supported) {
++		if (++config_index < uhc_dev_enum->dev_desc.bNumConfigurations) {
++			free(uhc_dev_enum->conf_desc);
++			read_config_header();
++			return;
++		}
+ 		// No USB interface supported
+ 		UHC_ENUM_EVENT(uhc_dev_enum, UHC_ENUM_UNSUPPORTED);
+ 
+--- a/libavr32/asf/avr32/utils/startup/trampoline_uc3.S
++++ b/libavr32/asf/avr32/utils/startup/trampoline_uc3.S
+@@ -66,6 +66,12 @@
+   // Jump to program start.
+   rjmp    program_start
+ 
++  // The pinned CRT contributes eight bytes before _trampoline.
++  // Give the bootloader an explicit branch at the application boundary.
++  .org  PROGRAM_START_OFFSET - 8
++  .global ttdj_entry
++ttdj_entry:
++  rjmp    program_start
+   .org  PROGRAM_START_OFFSET
+ program_start:
+   // Jump to the C runtime startup routine.
+--- a/libavr32/src/screen.c
++++ b/libavr32/src/screen.c
+@@ -216,9 +216,6 @@
+   #else
+   rev = get_revision(); 
+   #endif
+-
+-  print_dbg("\r\nrev ");
+-  print_dbg_ulong(rev);
+ 
+   if(rev) {
+     _screen_set_rect = &screen_set_rect_2;
+--- a/teletype/config.mk
++++ b/teletype/config.mk
+@@ -63,7 +63,6 @@
+ # List of C source files.
+ CSRCS = \
+        $(wildcard ../../../src/*.c)        \
+-       ../main.c                           \
+        ../libavr32/src/adc.c               \
+        ../libavr32/src/dac.c               \
+        ../libavr32/src/events.c            \
+@@ -73,25 +72,13 @@
+        ../libavr32/src/init_common.c       \
+        ../libavr32/src/interrupts.c        \
+        ../libavr32/src/kbd.c               \
+-       ../libavr32/src/midi_common.c       \
+-       ../libavr32/src/monome.c            \
+        ../libavr32/src/music.c             \
+        ../libavr32/src/notes.c             \
+        ../libavr32/src/random.c            \
+        ../libavr32/src/region.c            \
+        ../libavr32/src/screen.c            \
+        ../libavr32/src/timers.c            \
+-       ../libavr32/src/usb.c               \
+        ../libavr32/src/util.c              \
+-       ../libavr32/src/usb/cdc/cdc.c       \
+-       ../libavr32/src/usb/cdc/uhi_cdc.c   \
+-       ../libavr32/src/usb/ftdi/ftdi.c     \
+-       ../libavr32/src/usb/ftdi/uhi_ftdi.c \
+-       ../libavr32/src/usb/hid/hid.c       \
+-       ../libavr32/src/usb/hid/uhi_hid.c   \
+-       ../libavr32/src/usb/midi/uhi_midi.c \
+-       ../libavr32/src/usb/midi/midi.c     \
+-       ../libavr32/src/usb/msc/msc.c       \
+        avr32/drivers/adc/adc.c                            \
+        avr32/drivers/flashc/flashc.c                      \
+        avr32/drivers/gpio/gpio.c                          \
+@@ -104,14 +91,7 @@
+        avr32/drivers/twi/twi.c                            \
+        avr32/drivers/usart/usart.c                        \
+        avr32/drivers/usbb/usbb_host.c                     \
+-       avr32/services/fs/fat/fat.c                        \
+-       avr32/services/fs/fat/fat_unusual.c                \
+-       avr32/services/fs/fat/file.c                       \
+-       avr32/services/fs/fat/navigation.c                 \
+        avr32/utils/debug/print_funcs.c                    \
+-       common/services/storage/ctrl_access/ctrl_access.c  \
+-       common/services/usb/class/msc/host/uhi_msc.c       \
+-       common/services/usb/class/msc/host/uhi_msc_mem.c   \
+        common/services/spi/uc3_spi/spi_master.c           \
+        common/services/usb/uhc/uhc.c                      \
+        common/services/clock/uc3b0_b1/sysclk.c  
+@@ -150,7 +130,6 @@
+        avr32/utils                                        \
+        avr32/utils/debug                                  \
+        avr32/utils/preprocessor                           \
+-       avr32/services/fs/fat                              \
+        common/boards                                      \
+        common/boards/user_board                           \
+        common/services/storage/ctrl_access                \
+@@ -209,7 +188,7 @@
+ 
+ # Extra flags to use when linking
+ LDFLAGS = \
+-        -Wl,-e,_trampoline
++        -Wl,-e,_trampoline -Wl,-u,ecm_tx_enable -Wl,-u,ecm_tx_submit -Wl,-u,ecm_tx_status
+ 
+ # Pre- and post-build commands
+ PREBUILD_CMD = 
+--- a/libavr32/asf/common/services/usb/uhc/uhd.h
++++ b/libavr32/asf/common/services/usb/uhc/uhd.h
+@@ -340,6 +340,13 @@
+ 		uint16_t timeout,
+ 		uhd_callback_trans_t callback);
+ 
++// As above, with a caller-owned token captured by the submitted job.
++typedef void (*uhd_tagged_callback_t)(usb_add_t, usb_ep_t, uhd_trans_status_t,
++		iram_size_t, uint32_t);
++bool uhd_ep_run_tagged(usb_add_t add, usb_ep_t endp, bool b_shortpacket,
++		uint8_t *buf, iram_size_t buf_size, uint16_t timeout,
++		uhd_tagged_callback_t callback, uint32_t token);
++
+ /**
+  * \brief Aborts an on-going transfer on an endpoint
+  *
+--- a/libavr32/asf/avr32/drivers/usbb/usbb_host.c
++++ b/libavr32/asf/avr32/drivers/usbb/usbb_host.c
+@@ -49,6 +49,9 @@
+ #include "pm.h"
+ 
+ #include "conf_usb_host.h"
++#ifdef TTDJ_STAGE8B
++#  include "diagnostic.h"
++#endif
+ #include "sysclk.h"
+ #include "uhd.h"
+ #include "usbb_otg.h"
+@@ -317,7 +320,7 @@
+ 	//! A job is registered on this pipe
+ 	uint8_t busy:1;
+ 
+-	//! A short packet is requested for this job on endpoint IN
++	//! IN accepts short packets; OUT may owe a terminating ZLP
+ 	uint8_t b_shortpacket:1;
+ 
+ 	//! timeout on this request (ms)
+@@ -334,6 +337,8 @@
+ 
+ 	//! Callback to call at the end of transfer
+ 	uhd_callback_trans_t call_end;
++	uhd_tagged_callback_t call_tagged;
++	uint32_t token;
+ } uhd_pipe_job_t;
+ 
+ //! Array to register a job on bulk/interrupt/isochronous endpoint
+@@ -365,6 +370,24 @@
+ static void uhd_ep_abort_pipe(uint8_t pipe, uhd_trans_status_t status);
+ static void uhd_pipe_finish_job(uint8_t pipe, uhd_trans_status_t status);
+ 
++
++// After a USB clock failure leave the board timer and OLED running.
++// The bus must be restarted by power cycling, not from this interrupt.
++static bool wait_for_usb_clock(void)
++{
++	uint32_t budget = 65536;
++	while (!Is_otg_clock_usable()) {
++		if (!--budget) {
++			otg_disable_id_interrupt();
++			otg_disable_vbus_interrupt();
++			uhd_disable_vbus_error_interrupt();
++			otg_disable();
++			ecm_clock_error();
++			return false;
++		}
++	}
++	return true;
++}
+ 
+ /**
+  * \internal
+@@ -386,7 +409,7 @@
+ 
+ #ifdef USB_ID
+ 	if (Is_otg_id_transition()) {
+-		while (!Is_otg_clock_usable());
++		if (!wait_for_usb_clock()) return;
+ 		otg_unfreeze_clock();
+ 		otg_ack_id_transition();
+ 		otg_freeze_clock();
+@@ -569,7 +592,7 @@
+ 	irqflags_t flags;
+ 
+ 	// Check USB clock ready after a potential sleep mode < IDLE
+-	while (!Is_otg_clock_usable());
++	if (!wait_for_usb_clock()) return;
+ 	otg_unfreeze_clock();
+ 
+ 	// Disable Vbus change and error interrupts
+@@ -672,7 +695,7 @@
+ 		return;
+ 	}
+ 	// Check USB clock ready after a potential sleep mode < IDLE
+-	while (!Is_otg_clock_usable());
++	if (!wait_for_usb_clock()) return;
+ 	otg_unfreeze_clock();
+ 	uhd_enable_sof();
+ 	uhd_send_resume();
+@@ -885,22 +908,23 @@
+ 	return true;
+ }
+ 
+-bool uhd_ep_run(
++static bool uhd_ep_run_job(
+ 		usb_add_t add,
+ 		usb_ep_t endp,
+ 		bool b_shortpacket,
+ 		uint8_t *buf,
+ 		iram_size_t buf_size,
+ 		uint16_t timeout,
+-		uhd_callback_trans_t callback)
++		uhd_callback_trans_t callback, uhd_tagged_callback_t tagged,
++		uint32_t token)
+ {
+ 	irqflags_t flags;
+ 	uint8_t pipe;
+ 	uhd_pipe_job_t *ptr_job;
+ 
+ 	pipe = uhd_get_pipe(add,endp);
+-	if (pipe == AVR32_USBB_EPT_NUM) {
+-		return false; // pipe not found
++	if (!pipe || pipe == AVR32_USBB_EPT_NUM) {
++		return false; // not a bulk/interrupt/isochronous pipe
+ 	}
+ 
+ 	// Get job about pipe
+@@ -919,13 +943,31 @@
+ 	ptr_job->timeout = timeout;
+ 	ptr_job->b_shortpacket = b_shortpacket;
+ 	ptr_job->call_end = callback;
+-	cpu_irq_restore(flags);
++	ptr_job->call_tagged = tagged;
++	ptr_job->token = token;
+ 
+-	// Request first transfer
++	// Start before allowing IRQs to abort or free the new job.
+ 	uhd_pipe_trans_complet(pipe);
++	cpu_irq_restore(flags);
+ 	return true;
+ }
+ 
++bool uhd_ep_run(usb_add_t add, usb_ep_t endp, bool b_shortpacket,
++		uint8_t *buf, iram_size_t buf_size, uint16_t timeout,
++		uhd_callback_trans_t callback)
++{
++	return uhd_ep_run_job(add, endp, b_shortpacket, buf, buf_size, timeout,
++			callback, NULL, 0);
++}
++
++bool uhd_ep_run_tagged(usb_add_t add, usb_ep_t endp, bool b_shortpacket,
++		uint8_t *buf, iram_size_t buf_size, uint16_t timeout,
++		uhd_tagged_callback_t callback, uint32_t token)
++{
++	return uhd_ep_run_job(add, endp, b_shortpacket, buf, buf_size, timeout,
++			NULL, callback, token);
++}
++
+ void uhd_ep_abort(usb_add_t add, usb_ep_t endp)
+ {
+ 	uint8_t pipe;
+@@ -1051,7 +1093,7 @@
+ 	}
+ 
+ 	// Check USB clock ready after asynchronous interrupt
+-	while (!Is_otg_clock_usable());
++	if (!wait_for_usb_clock()) return;
+ 	otg_unfreeze_clock();
+ 
+ 	if (Is_uhd_wakeup_interrupt_enabled() && (Is_uhd_wakeup() ||
+@@ -1132,12 +1174,13 @@
+ 			// the current Keep-Alive/SOF can be always on-going
+ 			// then wait end of SOF generation
+ 			// to be sure that disable SOF has been accepted
++			uint32_t budget = 65536;
+ #ifdef AVR32_USBB_USBSTA_SPEED_HIGH // If UTMI
+ 			while (115<uhd_get_frame_position()) {
+ #else
+ 			while (185<uhd_get_frame_position()) {
+ #endif
+-				if (Is_uhd_disconnection()) {
++				if (!--budget || Is_uhd_disconnection()) {
+ 					break;
+ 				}
+ 			}
+@@ -1240,7 +1283,15 @@
+ 		// In case of low USB speed and with a high CPU frequency,
+ 		// a ACK from host can be always running on USB line
+ 		// then wait end of ACK on IN pipe.
+-		while(!Is_uhd_pipe_frozen(0));
++		uint32_t budget = 65536;
++		while (!Is_uhd_pipe_frozen(0)) {
++			if (!--budget) {
++				uhd_freeze_pipe(0);
++				uhd_ack_in_received(0);
++				uhd_ctrl_request_end(UHD_TRANS_TIMEOUT);
++				return;
++			}
++		}
+ 
+ 		// IN packet received
+ 		uhd_ack_in_received(0);
+@@ -1676,6 +1727,9 @@
+ 			uhd_unfreeze_pipe(pipe);
+ 			uhd_pipe_dma_set_control(pipe, uhd_dma_ctrl);
+ 			ptr_job->nb_trans += next_trans;
++#ifdef TTDJ_STAGE8B
++			if (uhd_is_pipe_out(pipe)) ecm_out_progress(ptr_job->token, "DMA");
++#endif
+ 			cpu_irq_restore(flags);
+ 			return;
+ 		}
+@@ -1687,7 +1741,9 @@
+ 	}
+ 	if (uhd_is_pipe_out(pipe)) {
+ 		if (ptr_job->b_shortpacket) {
+-			// Need to send a ZLP (No possible with USB DMA)
++			// Queue one ZLP after data drains. Its own bank interrupt
++			// will advance to completion with this flag cleared.
++			ptr_job->b_shortpacket = false;
+ 			// enable interrupt to wait a free bank to sent ZLP
+ 			uhd_ack_out_ready(pipe);
+ 			if (Is_uhd_write_enabled(pipe)) {
+@@ -1695,9 +1751,15 @@
+ 				uhd_raise_out_ready(pipe);
+ 			}
+ 			uhd_enable_out_ready_interrupt(pipe);
++#ifdef TTDJ_STAGE8B
++			ecm_out_progress(ptr_job->token, "READY");
++#endif
+ 			return;
+ 		}
+ 	}
++#ifdef TTDJ_STAGE8B
++	if (uhd_is_pipe_out(pipe)) ecm_out_progress(ptr_job->token, "DRAIN");
++#endif
+ 	// Call callback to signal end of transfer
+ 	uhd_pipe_finish_job(pipe, UHD_TRANS_NOERROR);
+ }
+@@ -1713,6 +1775,11 @@
+ 	uhd_pipe_job_t *ptr_job;
+ 	uint32_t nb_remaining;
+ 
++	if (!uhd_pipe_job[pipe - 1].busy) {
++		(void)uhd_pipe_dma_get_status(pipe);
++		return;
++	}
++
+ 	if (uhd_pipe_dma_get_status(pipe)
+ 			& AVR32_USBB_UHDMA1_STATUS_CH_EN_MASK) {
+ 		return; // Ignore EOT_STA interrupt
+@@ -1731,12 +1798,20 @@
+ 
+ 		// Set transfer complete to stop the transfer
+ 		ptr_job->buf_size = ptr_job->nb_trans;
++		if (uhd_is_pipe_out(pipe)) {
++			// A partial OUT DMA must not close the prefix with a ZLP.
++			uhd_ep_abort_pipe(pipe, UHD_TRANS_ABORTED);
++			return;
++		}
+ 	}
+ 
+ 	if (uhd_is_pipe_out(pipe)) {
+ 		// Wait that all banks are free to freeze clock of OUT endpoint
+ 		// and call callback
+ 		uhd_enable_bank_interrupt(pipe);
++#ifdef TTDJ_STAGE8B
++		ecm_out_progress(uhd_pipe_job[pipe - 1].token, "BANK");
++#endif
+ 	} else {
+ 		if (!Is_uhd_pipe_frozen(pipe)) {
+ 			// Pipe is not freeze in case of :
+@@ -1749,7 +1824,13 @@
+ 				uhd_freeze_pipe(pipe);
+ 			} else {
+ 				// Wait freeze in case of ASK on going
++				// Do not strand the OLED in an ISR on a lost ACK.
++				uint32_t budget = 65536;
+ 				while (!Is_uhd_pipe_frozen(pipe)) {
++					if (!--budget) {
++						uhd_ep_abort_pipe(pipe, UHD_TRANS_TIMEOUT);
++						return;
++					}
+ 				}
+ 			}
+ 		}
+@@ -1769,9 +1850,21 @@
+  */
+ static void uhd_pipe_interrupt(uint8_t pipe)
+ {
++	if (Is_uhd_stall(pipe)) {
++		uhd_ack_stall(pipe);
++		uhd_reset_data_toggle(pipe);
++		uhd_ep_abort_pipe(pipe, UHD_TRANS_STALL);
++		return;
++	}
++	if (Is_uhd_pipe_error(pipe)) {
++		// Get and ack error
++		uhd_ep_abort_pipe(pipe, uhd_pipe_get_error(pipe));
++		return;
++	}
+ 	if (Is_uhd_bank_interrupt_enabled(pipe) && (0==uhd_nb_busy_bank(pipe))) {
+ 		uhd_disable_bank_interrupt(pipe);
+-		uhd_pipe_finish_job(pipe, UHD_TRANS_NOERROR);
++		uhd_freeze_pipe(pipe);
++		uhd_pipe_trans_complet(pipe);
+ 		return;
+ 	}
+ 	if (Is_uhd_out_ready_interrupt_enabled(pipe) && Is_uhd_out_ready(pipe)) {
+@@ -1781,19 +1874,11 @@
+ 		uhd_ack_fifocon(pipe);
+ 		uhd_unfreeze_pipe(pipe);
+ 		uhd_enable_bank_interrupt(pipe);
++#ifdef TTDJ_STAGE8B
++		ecm_out_progress(uhd_pipe_job[pipe - 1].token, "ZLP");
++#endif
+ 		return;
+ 	}
+-	if (Is_uhd_stall(pipe)) {
+-		uhd_ack_stall(pipe);
+-		uhd_reset_data_toggle(pipe);
+-		uhd_ep_abort_pipe(pipe, UHD_TRANS_STALL);
+-		return;
+-	}
+-	if (Is_uhd_pipe_error(pipe)) {
+-		// Get and ack error
+-		uhd_ep_abort_pipe(pipe, uhd_pipe_get_error(pipe));
+-		return;
+-	}
+ 	Assert(false); // Error system
+ }
+ 
+@@ -1806,6 +1891,24 @@
+  */
+ static void uhd_ep_abort_pipe(uint8_t pipe, uhd_trans_status_t status)
+ {
++#ifdef TTDJ_STAGE8B
++	// Read DMA status only once the timeout has committed to abort.
++	if (status == UHD_TRANS_TIMEOUT && uhd_is_pipe_out(pipe) &&
++			uhd_pipe_job[pipe - 1].busy) {
++		uint32_t dma = uhd_pipe_dma_get_status(pipe);
++		bench_out_snapshot snapshot = {
++			.remaining = (dma & AVR32_USBB_UHDMA1_STATUS_CH_BYTE_CNT_MASK)
++					>> AVR32_USBB_UHDMA1_STATUS_CH_BYTE_CNT_OFFSET,
++			.dma_enabled = (dma & AVR32_USBB_UHDMA1_STATUS_CH_EN_MASK) != 0,
++			.banks = uhd_nb_busy_bank(pipe),
++			.frozen = Is_uhd_pipe_frozen(pipe),
++			.nak = Is_uhd_nak_received(pipe),
++			.writable = Is_uhd_write_enabled(pipe),
++			.out_ready = Is_uhd_out_ready(pipe),
++		};
++		ecm_out_timeout(uhd_pipe_job[pipe - 1].token, snapshot);
++	}
++#endif
+ 	// Stop transfer
+ 	uhd_reset_pipe(pipe);
+ 
+@@ -1815,7 +1918,9 @@
+ 	uhd_enable_pipe_error_interrupt(pipe);
+ 
+ 	uhd_disable_out_ready_interrupt(pipe);
++	uhd_disable_bank_interrupt(pipe);
+ 	uhd_pipe_dma_set_control(pipe, 0);
++	(void)uhd_pipe_dma_get_status(pipe);
+ 	uhd_pipe_finish_job(pipe, status);
+ }
+ 
+@@ -1836,12 +1941,14 @@
+ 		return; // No job running
+ 	}
+ 	ptr_job->busy = false;
+-	if (NULL == ptr_job->call_end) {
+-		return; // No callback linked to job
++	if (ptr_job->call_tagged != NULL) {
++		ptr_job->call_tagged(uhd_get_configured_address(pipe),
++				uhd_get_pipe_endpoint_address(pipe), status,
++				ptr_job->nb_trans, ptr_job->token);
++	} else if (ptr_job->call_end != NULL) {
++		ptr_job->call_end(uhd_get_configured_address(pipe),
++				uhd_get_pipe_endpoint_address(pipe), status, ptr_job->nb_trans);
+ 	}
+-	ptr_job->call_end(uhd_get_configured_address(pipe),
+-			uhd_get_pipe_endpoint_address(pipe),
+-			status, ptr_job->nb_trans);
+ }
+ 
+ //@}

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TeletypeDJ · Offline harness</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<main>
+  <header>
+    <svg class="mark" width="34" height="34" viewBox="0 0 38 38" aria-hidden="true"><rect width="38" height="38" rx="5" fill="#2b2c2b"/><path fill="none" stroke="#fff791" stroke-width="3" d="M5 24h7V12h7v12h7V12h7"/></svg>
+    <h1>TeletypeDJ</h1><span class="subtitle">Offline harness</span>
+    <button class="help" id="help"><span>?</span> How to use</button>
+  </header>
+  <section class="module" aria-label="Virtual Teletype">
+    <i></i><i></i><i></i><i></i><span class="engraved">TELETYPE</span>
+    <div class="display">
+      <div class="bezel"><div class="glass"><canvas width="128" height="64" id="oled" role="img" aria-label="Teletype OLED"></canvas></div></div>
+      <div class="front">
+        <div id="usb" role="img" tabindex="0" aria-label="USB-A host port" title="USB-A · simulated passive adapter"></div>
+        <button id="front" aria-label="Front button" aria-pressed="false" title="Hold the front button"></button>
+      </div>
+    </div>
+    <div class="patch" role="group" aria-label="Teletype jacks">
+      <div class="bank odd"></div>
+      <div class="bank even"></div>
+      <div class="bank tr"><span>TR</span></div>
+      <div class="bank cv"><span>CV</span></div>
+      <div class="param">
+        <svg viewBox="-50 -50 100 100" aria-hidden="true"><path d="M0 -49v12 M-24 42l7-12 M24 42l-7-12"/></svg>
+        <div id="knob" role="slider" aria-label="Param · player knob" aria-valuemin="0" aria-valuemax="4095" tabindex="0" title="Drag vertically or use the arrow keys"><div></div></div>
+        <span>param</span>
+      </div>
+    </div>
+  </section>
+  <section class="monitor" aria-label="Harness controls and signal monitor">
+    <div id="dial" role="group" aria-label="Player shortcuts"></div>
+    <div class="probe">
+      <output id="player"></output><output id="signal" hidden></output>
+      <label id="cvControl" hidden>IN <input id="cvInput" aria-label="Simulated CV input ADC" type="range" min="0" max="4095" value="0"><output id="cvValue">0</output> ADC</label>
+    </div>
+    <div class="totals">TR1 <output id="count1"></output> TR2 <output id="count2"></output></div>
+  </section>
+
+  <section class="tape" aria-label="Packet replay">
+    <div class="transport">
+      <div class="source">
+        <label for="take" id="source">XDJ-XZ capture</label>
+        <select id="take"></select>
+      </div>
+      <div class="buttons">
+        <button id="restart" title="Restart from zero" aria-label="Restart from zero"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 1 5M4 5v6h6"/></svg></button>
+        <button id="play"></button>
+        <button id="step" title="Step to the next packet (right arrow)"><svg viewBox="0 0 24 24"><path d="M5 5v14l10-7z" fill="currentColor"/><path d="M19 5v14"/></svg>Step</button>
+        <select id="speed" aria-label="Playback speed"><option value=".1">0.1×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      </div>
+      <div class="clock"><output id="time"></output><span id="duration"></span></div>
+    </div>
+    <div class="tracks">
+      <div id="labels"></div>
+      <div class="rail">
+        <canvas id="beats" aria-hidden="true"></canvas>
+        <div id="head"></div>
+        <input id="seek" type="range" min="0" step="1" aria-label="Seek with the current player">
+      </div>
+    </div>
+    <div class="readout">
+      <span id="packet"></span><span id="detail"></span><strong id="result"></strong>
+    </div>
+  </section>
+  <footer>
+    <div><b>I1</b> Passive USB simulation <span>·</span> No hardware I/O</div>
+    <button id="key" title="Inject the recorded Stage 7 helper example for P2">Preview P2 key <span>10A Bm</span></button>
+  </footer>
+</main>
+<dialog id="guide">
+  <button id="close" aria-label="Close">×</button>
+  <h2>Try the I1 diagnostic</h2>
+  <p><b>Play</b> runs the input at the selected speed. <b>Step</b> advances one packet, even when it comes from the other deck. Use Space and → as shortcuts.</p>
+  <p><b>Drag the knob</b> up or down, click a player, or press 1–6. A player change clears its beat counters and key. Only P1 and P2 appear in the XZ recordings. Both are playing at the opening cue.</p>
+  <p><b>Inspect the panel.</b> Hold a numbered input or the front button beside USB. Click <i>in</i> for the CV input slider. Select an output to check its state, or click it again to return to the player display. These inputs are available to the harness only. I1 drives TR1 on beats and TR2 on downbeats, with TR3–4 and CV1–4 at zero.</p>
+  <p><b>Read the tracks.</b> Each stroke is an incoming beat. Tall strokes mark beat 1. Seeking rebuilds the run from zero using the current knob, discarding earlier turns and key previews.</p>
+  <p><b>Try the 4-beat loop.</b> Step through packets 12 and 13. The second beat 1 arrives about 3 ms later and the 50-tick guard suppresses it. In Pause &amp; resume the last BPM stays on screen through the gap.</p>
+  <p><b>Preview P2 key</b> injects one separate Bm fixture with unknown Master Tempo. Press Play to see it expire after 1.5 seconds of simulated time.</p>
+  <p class="fine">The display uses the board font and firmware. Paused inspection refreshes it immediately. Lamps linger for visibility. USB latency, audio, and electrical timing are outside this simulation.</p>
+</dialog>
+<script>/*SCRIPT*/</script>
+</body>
+</html>

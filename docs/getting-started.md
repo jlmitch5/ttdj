@@ -1,0 +1,78 @@
+# Getting started
+
+The quickest way to explore TeletypeDJ is to build its browser harness. The commands below are for a shell on macOS, the platform used for development. All paths are relative to the checkout. The two Git downloads need internet access. After that, building and replaying beats work offline with the tools installed.
+
+## 1. Prepare the board sources
+
+Install Git, Bash, tar, patch, Python 3.10 or newer, and a C compiler. The browser build also needs clang with the wasm32 target and `wasm-ld`. The builder can use the linker bundled with Rust. The native bench tests need libpcap headers and library.
+
+```sh
+git clone https://github.com/jlmitch5/ttdj.git
+cd ttdj
+mkdir -p build/upstream
+git clone --no-checkout https://github.com/scanner-darkly/multipass.git build/upstream/multipass
+git -C build/upstream/multipass checkout --detach 6616e9d1fe5c523958625b69e1f32a3f6c46466c
+git -C build/upstream/multipass submodule update --init monome_euro/libavr32
+tree=$(bash tools/prepare.sh build/upstream/multipass "$PWD/build")
+```
+
+[prepare.sh](../tools/prepare.sh) exports the pinned Multipass and libavr32 objects into a fresh directory, applies [the patch](../patches/teletype.patch) there and copies `src/`. It leaves the upstream checkout intact. Keep this shell open to reuse `$tree`. Run the last line again after editing the firmware or patch.
+
+## 2. Build the browser harness
+
+```sh
+python3 -B tools/harness/build.py --tree "$tree"
+open build/harness/TeletypeDJ.html
+```
+
+You can also open the HTML file directly. It embeds the board code, bitmap font and beat fixtures. No server, sockets or USB access are required. See [the harness guide](harness.md) for the player knob, test inputs, OLED and replay controls.
+
+## 3. Check changes
+
+```sh
+bash tools/test.sh "$tree" --bench-slice
+python3 -m venv .venv
+.venv/bin/python -m pip install playwright
+.venv/bin/python -m playwright install chromium
+.venv/bin/python -B tests/harness.py
+```
+
+The first command runs both the passive and I1 host checks with simulated USB, including the report decoder, descriptor handling, transfer completion, pulse and OLED cases. It needs no firmware toolchain. The browser tests rebuild the current sources and replay the [published fixture](../tests/fixtures/replay.csv). Only Playwright setup requires an additional download. The tests never start an exchange with hardware.
+
+For a quick look at synthetic inputs without any dependencies beyond Python, try `python3 -B tools/send.py --beats`. With no `--send` flag it prints a preview and opens no socket.
+
+## Firmware builds
+
+For AVR32 cross-compilation, follow the [Stage 1 VM and compiler setup](stage-1-build.md) and use its VM-shared `stage_root` directory as the export destination. The helper expects the dedicated Podman connection `ttdj-builder` and the cached builder image pinned by digest. The following checks the current I1 build only.
+
+```sh
+set -eu
+tree=$(bash tools/prepare.sh build/upstream/multipass "${stage_root:?set the VM share first}")
+bash tools/test.sh "$tree" --bench-slice
+bash tools/build.sh "$tree" --bench-slice
+python3 tools/check-stage2.py "$tree/multipass/monome_euro/teletype" --stage 8 --bench --create
+```
+
+For Stage 8A omit `--bench-slice` from both commands and `--bench` from the image checker. Source and flags must match the intended variant. Earlier stage notes are historical records and may require local snapshots absent from the public repository. Do not flash a raw `multipass_tt.hex`. It contains startup-region data. This is a build and audit procedure only.
+
+## Optional Mac key helper
+
+```sh
+git clone --no-checkout https://github.com/key2/libdjlink.git build/upstream/libdjlink
+git -C build/upstream/libdjlink checkout --detach 58e42ea9614d3f7ec5de7352e11d25d795bd2236
+bash tools/build-key-probe.sh build/upstream/libdjlink
+```
+
+The build creates a locally modified socket layer under `build/key/` and compiles two programs. Both communicate with the DJ network when run, including the query mode. Read the [Stage 7 notes](stage-7-key.md) first. The helper was tried on an isolated XDJ-XZ setup with spare player numbers. It is unnecessary for the beat clock.
+
+## Isolated bench tools
+
+The one-shot exchange, beat arrival recorder and audio timing scripts were written for a specific Mac dock on `en7`. The audio recorder also assumes the original UA interface and channel routing. Review those assumptions before use. A matching interface name alone cannot establish physical isolation. The two-way raw-frame bench requires a direct Mac-to-adapter cable with the DJ gear disconnected.
+
+The local allowlist lives in ignored `build/bench-macs.txt`. Its only line contains the verified dock MAC followed by the Teletype adapter’s descriptor MAC, separated by one space, lowercase, with a final newline. Example formatting with fictitious addresses follows.
+
+```text
+02:aa:bb:cc:dd:ee 02:ab:cd:01:23:ef
+```
+
+Do not commit this file, your generated frames or logs. The [Stage 8B bench notes](stage-8b-bench.md) cover the original diagnostic protocol. The harness, host tests and frame decoder do not need this file. No bench tool needs to run for normal development.
