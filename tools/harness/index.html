@@ -16,10 +16,10 @@
   <section class="module" aria-label="Virtual Teletype">
     <i></i><i></i><i></i><i></i><span class="engraved">TELETYPE</span>
     <div class="display">
-      <div class="bezel"><div class="glass"><canvas width="128" height="64" id="oled" role="img" aria-label="Teletype OLED"></canvas></div></div>
+      <div class="bezel"><div class="glass"><canvas width="128" height="64" id="oled" role="img" aria-label="Teletype OLED" tabindex="0"></canvas><div id="fieldHighlight" hidden></div></div></div>
       <div class="front">
         <div id="usb" role="img" tabindex="0" aria-label="USB-A host port" title="USB-A · simulated passive adapter"></div>
-        <button id="front" aria-label="Front button" aria-pressed="false" title="Hold the front button"></button>
+        <button id="front" aria-label="Front button" aria-pressed="false"></button>
       </div>
     </div>
     <div class="patch" role="group" aria-label="Teletype jacks">
@@ -49,42 +49,69 @@
         <label for="take" id="source">XDJ-XZ capture</label>
         <select id="take"></select>
       </div>
+      <label class="mode">Firmware <select id="mode"><option value="monitor">Deck Monitor</option><option value="i1">I1 reference</option></select></label>
       <div class="buttons">
         <button id="restart" title="Restart from zero" aria-label="Restart from zero"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 1 5M4 5v6h6"/></svg></button>
         <button id="play"></button>
-        <button id="step" title="Step to the next packet (right arrow)"><svg viewBox="0 0 24 24"><path d="M5 5v14l10-7z" fill="currentColor"/><path d="M19 5v14"/></svg>Step</button>
+        <button id="step"><svg viewBox="0 0 24 24"><path d="M5 5v14l10-7z" fill="currentColor"/><path d="M19 5v14"/></svg>Step</button>
         <select id="speed" aria-label="Playback speed"><option value=".1">0.1×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
       </div>
       <div class="clock"><output id="time"></output><span id="duration"></span></div>
     </div>
-    <div class="tracks">
-      <div id="labels"></div>
-      <div class="rail">
-        <canvas id="beats" aria-hidden="true"></canvas>
-        <div id="head"></div>
-        <input id="seek" type="range" min="0" step="1" aria-label="Seek with the current player">
+    <p id="watch"></p>
+    <div class="actions" aria-label="Simulation inputs">
+      <label id="pitchControl">P2 pitch <input id="pitch" type="range" min="-600" max="600" step="5"><output id="pitchValue" for="pitch"></output></label>
+      <label id="policyControl">Confirmed stop <select id="policy"><option value="0">Mute gates, keep phase</option><option value="1">Keep gates running</option></select></label>
+      <button id="loss" aria-pressed="false">Drop P2 beats</button>
+      <button id="mute" aria-pressed="false">Mute gates</button>
+      <button id="override">Clear stop latch</button>
+    </div>
+    <div class="replay">
+      <div class="timeline">
+        <div class="tracks">
+          <div id="labels"></div>
+          <div class="rail">
+            <canvas id="beats" aria-hidden="true"></canvas>
+            <div id="head"></div>
+            <input id="seek" type="range" min="0" step="1" aria-label="Replay position">
+          </div>
+        </div>
+        <div class="readout">
+          <span id="packet"></span><span id="detail"></span><strong id="result"></strong>
+        </div>
+        <div id="markers" aria-label="Scenario events"></div>
       </div>
+      <aside class="inspector" aria-label="Signal inspector">
+        <h2>Signal inspector</h2>
+        <div id="inspect"></div>
+        <label for="fieldList">OLED field</label>
+        <select id="fieldList"></select>
+      </aside>
     </div>
-    <div class="readout">
-      <span id="packet"></span><span id="detail"></span><strong id="result"></strong>
-    </div>
+    <p class="fine" id="resetNote"></p>
   </section>
   <footer>
-    <div><b>I1</b> Passive USB simulation <span>·</span> No hardware I/O</div>
-    <button id="key" title="Inject the recorded Stage 7 helper example for P2">Preview P2 key <span>10A Bm</span></button>
+    <div><b id="firmwareName">Deck Monitor</b> Passive USB simulation <span>·</span> No hardware I/O</div>
+    <a id="download" href="./index.html" download="TeletypeDJ.html" hidden>Download offline HTML</a>
+    <a download="TeletypeDJ-source.zip" href="data:application/zip;base64,__SOURCE_ZIP__">Source &amp; licenses · GPLv2</a>
+    <button id="key">Preview P2 key <span>10A Bm</span></button>
   </footer>
 </main>
 <dialog id="guide">
   <button id="close" aria-label="Close">×</button>
-  <h2>Try the I1 diagnostic</h2>
-  <p><b>Play</b> runs the input at the selected speed. <b>Step</b> advances one packet, even when it comes from the other deck. Use Space and → as shortcuts.</p>
-  <p><b>Drag the knob</b> up or down, click a player, or press 1–6. A player change clears its beat counters and key. Only P1 and P2 appear in the XZ recordings. Both are playing at the opening cue.</p>
-  <p><b>Inspect the panel.</b> Hold a numbered input or the front button beside USB. Click <i>in</i> for the CV input slider. Select an output to check its state, or click it again to return to the player display. These inputs are available to the harness only. I1 drives TR1 on beats and TR2 on downbeats, with TR3–4 and CV1–4 at zero.</p>
-  <p><b>Read the tracks.</b> Each stroke is an incoming beat. Tall strokes mark beat 1. Seeking rebuilds the run from zero using the current knob, discarding earlier turns and key previews.</p>
-  <p><b>Try the 4-beat loop.</b> Step through packets 12 and 13. The second beat 1 arrives about 3 ms later and the 50-tick guard suppresses it. In Pause &amp; resume the last BPM stays on screen through the gap.</p>
-  <p><b>Preview P2 key</b> injects one separate Bm fixture with unknown Master Tempo. Press Play to see it expire after 1.5 seconds of simulated time.</p>
-  <p class="fine">The display uses the board font and firmware. Paused inspection refreshes it immediately. Lamps linger for visibility. USB latency, audio, and electrical timing are outside this simulation.</p>
+  <h2>Explore the diagnostic</h2>
+  <p>Tap <b>MT</b> beside the USB port to match the selected deck’s Master Tempo light. Auto targets the current beat master. A star marks a local setting. Both start on. With MT off, pitch follows playback speed.</p>
+  <p>Press <b>Space</b> to play or freeze the simulation. Press <b>→</b> to step to the next beat, gate change or marked event. Choose <b>P1</b>, <b>Auto Master</b> or <b>P2</b> with the knob or buttons. I1 uses keys <b>1–6</b>.</p>
+  <p>Hover over an OLED field or choose one from the <b>OLED field</b> list. With focus on the OLED, use the arrow keys to browse fields. Click or press <b>Enter</b> to pin help and <b>Escape</b> to dismiss it.</p>
+  <p>The top two timeline lanes show deck input. The bottom two show actual output rises and pulse widths. Tall input marks indicate beat one. Lamps linger so short pulses stay visible.</p>
+  <p>Use <b>P2 beats lost</b> to see HOLD, then try the same take in I1. Use <b>P2 paused and resumed</b> to test the confirmed stop policy. The P2 pitch override restarts the synthetic timing calculation at the same playhead.</p>
+  <p class="fine">Recordings contain beat packets only. The synthetic service supplies separate transport and key observations. The harness simulates the firmware clock and pins at millisecond resolution.</p>
 </dialog>
-<script>/*SCRIPT*/</script>
+<div id="fieldHelp" role="tooltip" hidden><strong id="helpValue"></strong><p id="helpText"></p></div>
+<script>/*SCRIPT*/
+/*INSPECTOR*/
+$("download").hidden = location.protocol === "file:";
+startHarness();
+</script>
 </body>
 </html>

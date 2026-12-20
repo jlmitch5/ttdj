@@ -8,6 +8,29 @@ if ! diff -qr -x '*.o' -x '*.d' src "$tree/src" ||
 fi
 usb="$tree/multipass/monome_euro/libavr32/asf/common/services/usb"
 flags=(-std=c99 -Wall -Wextra -Werror -Itests -Isrc)
+if [[ ${2:-} == --deck-monitor ]]; then
+    font="$tree/multipass/monome_euro/libavr32/src"
+    shim="$tree/monitor-headers"
+    mkdir -p "$shim"
+    for header in intc sysclk conf_board module init_common adc dac timers; do
+        touch "$shim/$header.h"
+    done
+    printf 'void screen_draw_region(unsigned char, unsigned char, unsigned char, unsigned char, unsigned char *);\n' > "$shim/screen.h"
+    printf '#define print_dbg(...) ((void)0)\n' > "$shim/print_funcs.h"
+    cc -std=c99 -I"$shim" -DU32=uint32_t -include stdint.h -c "$font/font.c" -o "$tree/monitor-font.o"
+    cc "${flags[@]}" -DTTDJ_DECK_MONITOR -DTTDJ_MONITOR_SIM -I"$shim" -I"$font" \
+        -I"$usb" -I"$usb/uhc" tests/monitor.c tools/harness/board.c \
+        src/clock.c src/decks.c src/monitor.c src/frame.c src/key.c "$tree/monitor-font.o" \
+        -o "$tree/test-monitor"
+    python3 -B -c 'from tools.send import beat_packets; import sys; sys.stdout.buffer.write(b"".join(beat_packets()))' > "$tree/monitor-beats.bin"
+    "$tree/test-monitor" < "$tree/monitor-beats.bin"
+    "$tree/test-monitor" --auto-master < "$tree/monitor-beats.bin"
+    "$tree/test-monitor" --key-reference < "$tree/monitor-beats.bin"
+    "$tree/test-monitor" --lock-recovery < "$tree/monitor-beats.bin"
+    "$tree/test-monitor" --deck-relay < "$tree/monitor-beats.bin"
+    "$tree/test-monitor" --manual-mt < "$tree/monitor-beats.bin"
+    exit 0
+fi
 cc "${flags[@]}" tests/key.c src/key.c -lm -o "$tree/test-key"
 "$tree/test-key"
 # display.c supplies the board API. Empty headers keep the hardware SDK out.

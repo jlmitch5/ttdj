@@ -75,7 +75,7 @@ def encode(image):
     return "".join(result).encode("ascii")
 
 
-def audit(board, create, stage=2, bench=False):
+def audit(board, create, stage=2, bench=False, monitor=False):
     def report(ext):
         return (board / ("multipass_tt." + ext)).read_text()
 
@@ -87,9 +87,10 @@ def audit(board, create, stage=2, bench=False):
     for name, addr in [("_trampoline", FLASH+8), ("ttdj_entry", APP),
                        ("program_start", APP+8), ("_stext", APP+40), ("_estack", 0x18000)]:
         check(symbols.get(name) == addr, f"wrong {name}")
-    bulk_run = "uhd_ep_run_tagged" if stage >= 8 else "uhd_ep_run"
+    bulk_run = "uhd_ep_run_tagged" if stage >= 8 or monitor else "uhd_ep_run"
+    receiver = "decode_monitor_beat" if monitor else "match_frame"
     for name in ("main", "ecm_install", "ecm_enable", "ecm_poll", bulk_run,
-                 "match_frame", "_evba", "INTC_init_interrupts", "init_dacs"):
+                 receiver, "_evba", "INTC_init_interrupts", "init_dacs"):
         check(APP <= symbols.get(name, 0) < LIMIT, f"missing {name}")
     for name in symbols:
         check(not re.search("preset|uhi_cdc|store_.*flash|load_.*flash", name)
@@ -142,7 +143,21 @@ def audit(board, create, stage=2, bench=False):
     check(layout["INTRAM"] == (4, 0x17ffc) and layout[".stack"] == (0x16000, 8192)
           and sum(layout[".bss"]) == heap and heap + capacity == 0x16000, "RAM layout")
     print(f"RAM 4 reserved + {heap-4} static/alignment + {capacity} heap + 8192 stack")
-    if stage >= 5:
+    if monitor:
+        for name in ("monitor_tick", "clock_observe", "monitor_observe", "monitor_link",
+                     "monitor_front_edge", "monitor_toggle_mt",
+                     "monitor_relay_master", "decode_master_frame", "monitor_relay_deck", "decode_deck_frame",
+                     "monitor_render", "monitor_oled_step", "font_glyph", "screen_draw_region",
+                     "timer_add", "set_triggers", "gpio_set_pin_high", "gpio_set_pin_low",
+                     "ecm_tx_enable", "ecm_tx_submit", "ecm_tx_status"):
+            check(symbols.get(name) in app, f"missing monitor code {name}")
+        for name in ("pulse_start", "receive_key", "ecm_bench_poll", "bench_receive",
+                     "monitor_status", "monitor_reply", "monitor_request", "boot_at", "rx_fault"):
+            check(name not in symbols, f"unexpected legacy or simulation entry point {name}")
+        check(4 <= symbols.get("tx_frame", -1) <= heap - 1514
+              and symbols["tx_frame"] % 4 == 0, "invalid TX DMA buffer placement")
+        print("Linked passive Deck Monitor, ECM, oscillator, triggers and OLED. No bench or simulation entry points.")
+    elif stage >= 5:
         identifier = "8B" if bench else str(stage)
         check(symbols.get("decode_beat") in app and f"TTDJ {identifier} ".encode() in elf,
               f"missing Stage {stage} decoder or display identifier")
@@ -163,7 +178,7 @@ def audit(board, create, stage=2, bench=False):
     else:
         check("decode_beat" not in symbols, "specify the beat firmware stage with --stage")
     suffix = "b" if bench else ""
-    path = board / f"ttdj-stage{stage}{suffix}-app.hex"
+    path = board / ("ttdj-deck-monitor-app.hex" if monitor else f"ttdj-stage{stage}{suffix}-app.hex")
     if create:
         with path.open("xb") as output:
             output.write(encode(app))
@@ -179,8 +194,11 @@ if __name__ == "__main__":
     parser.add_argument("board", type=Path)
     parser.add_argument("--stage", type=int, choices=(2, 5, 6, 7, 8), default=2)
     parser.add_argument("--bench", action="store_true", help="audit the Stage 8B bench variant")
+    parser.add_argument("--deck-monitor", action="store_true", help="audit the passive Deck Monitor")
     parser.add_argument("--create", action="store_true", help="write a new app HEX before checking it")
     args = parser.parse_args()
     if args.bench and args.stage != 8:
         parser.error("--bench requires --stage 8")
-    audit(args.board, args.create, args.stage, args.bench)
+    if args.deck_monitor and (args.bench or args.stage != 2):
+        parser.error("--deck-monitor selects its own firmware variant")
+    audit(args.board, args.create, args.stage, args.bench, args.deck_monitor)

@@ -4,7 +4,7 @@ The [bench log](bench-log.md) records the hardware trials. The [test data guide]
 
 ## What’s left on the bench
 
-No more captures are needed to start the offline clock comparison. These checks still matter before playing a set.
+The offline Deck Monitor and I1 comparison is running in the [browser harness](harness.md). These checks still matter before playing a set.
 
 - [ ] **Check USB power at startup.** Measure USB voltage with the port empty across cold starts. If `ERR VBUS 1` returns, check the power path before connecting the adapter. The cause is still unknown.
 - [x] **Keep the screen live.** [I1’s passive Apollo takes](bench-log.md#stage-8b--i1-trigger-timing) kept every beat interval within 0.70 ms of the Mac’s send spacing at both tempos. The OLED updated automatically.
@@ -26,10 +26,10 @@ The [original patch](patch.md) has two independent voices. A manually selected k
 
 | Part | Remaining work |
 | --- | --- |
-| [Clock](clock-reliability.md) | The [current clock replay](harness.md#check-for-regressions) passes on the six captures. Compare a fractional local clock that corrects gradually. Check double hits, gaps, tempo changes and handoffs. Decide how Follow, Hold, downbeat resync and an immediate stop should behave. Today silence stops new pulses. |
+| [Clock](clock-reliability.md) | Deck Monitor holds phase through dropouts and slews during handoffs. Measure its physical outputs during a full two-deck set and decide how to handle explicit stops. |
 | Percussion on CH 3 | Turn the selected beat into a playable rhythm with density and mute controls. Keep a straight quarter-note option. |
 | Melody on CH 4 | Add manual root, scale, register and density. Drive calibrated 1 V/oct pitch on CV1 and a separate gate. Decide where to put the downbeat if TR2 becomes the melody gate. Today TR2 marks beat 1 and CV stays at zero. |
-| Performance controls | Map the knob, button and OLED to deck, timing, key and part controls. Keep clock selection separate from key preview. Let the performer confirm a key change for the next bar. Show lost signal and unknown keys clearly. |
+| Performance controls | The knob selects a deck and the button toggles local MT. Add part controls. Keep clock selection separate from key preview. Let the performer confirm a key change for the next bar. Show lost signal and unknown keys clearly. |
 | [Standalone lookup](bidirectional-ethernet.md) | Make repeated USB sends reliable alongside reception. Add IPv4 and bounded UDP/TCP handling (Stage 9), safe player presence and deck status (10), then read the analyzed key from the media source (11). Reject stale replies and keep the clock and manual key usable on failure. |
 
 The [expanded patch](patch.md#patch-the-rack) adds White Whale, Marbles and ii-controlled modules if useful. The first two voices can use Teletype’s own outputs.

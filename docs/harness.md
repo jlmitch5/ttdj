@@ -1,52 +1,74 @@
-# TeletypeDJ offline harness
+# Offline Deck Monitor and I1 harness
 
-Follow the [first build instructions](getting-started.md), then open `build/harness/TeletypeDJ.html` in a browser. The generated file contains the simulator, font and recordings. It runs from disk without a server, network connection, VCV Rack or hardware.
-
-## Try it
-
-- Press **Play** at the opening cue. Both XDJ-XZ decks are playing. Click **P1** or **P2**, press a number key or drag the knob vertically. A change of player clears the counts and key. P3–P6 have no recorded beats.
-- Choose **4-beat loop** and step through packets 12 and 13. Both report beat 1. The second arrives 3.021 ms later, inside the guard. The gates are still high from packet 12 and the counters stay at 12 and 3.
-- In **Pause & resume**, watch the gap after packet 12. The last BPM stays visible while the outputs go quiet.
-- **Preview P2 key** injects the separate [Stage 7 fixture](../tests/xz-key.h). It expires after 1.5 seconds of simulated time. The beat recordings carry no key data.
-
-**Step** processes the next packet from either deck. The tall strokes mark beat 1. Seeking or restarting replays from zero with the current knob position, clearing earlier turns and key injections. Each take includes 600 ms at the end for the outputs to settle.
-
-## Front panel
-
-The horizontal faceplate follows the [monome-rack Teletype layout](https://github.com/Dewb/monome-rack/blob/main/src/teletype/TeletypeWidget.cpp). On narrow screens the jacks move above the OLED. The bar below the panel holds player shortcuts, a signal readout and the two I1 trigger counts.
-
-- Hold a numbered input or the black button next to USB with the pointer, Space or Enter. The readout shows press and release. Click **in** to set the simulated CV input from 0 to 4095 ADC counts.
-- Click a TR or CV jack to inspect its state. Click again to return to the player readout. TR1 and TR2 show the simulated gate levels even when the lamps linger. I1 leaves TR3, TR4 and all four CV outputs at zero.
-- The front button, eight trigger inputs and CV input live in the browser's `panel` object in [harness.js](../tools/harness/harness.js). I1 has no handlers for them. The USB-A socket represents the passive adapter.
-
-## What runs
-
-Like [monome-rack](https://github.com/Dewb/monome-rack#how-does-this-work), the harness compiles firmware C against simulated board I/O. Here the host is a browser running WebAssembly. The [board adapter](../tools/harness/board.c) starts with a simulated configured, passive full-speed adapter. It wraps each original UDP payload in synthetic headers and delivers 64 + 64 + 10 bytes through the receive callback and [ECM poll](../src/ecm.c). The current [decoder and selector](../src/frame.c), [pulse timer](../src/pulse.c), [key conversion](../src/key.c), [I1 display code](../src/diagnostic.c) and pinned libavr32 bitmap font drive the result.
-
-Packet order follows the [saved kernel timestamps](test-data.md#clock-replay). A virtual 1 ms clock ticks before packets at that millisecond. The harness samples the knob and refreshes the OLED every 100 ms, completing queued scanlines immediately. Paused inspection forces a refresh. During playback each lamp stays visible for at least 95 ms on screen. The actual modeled pulse lasts ten ticks. The harness cannot measure USB, interrupt or SPI latency, electrical timing or audio alignment. It does not implement a synth or send frames.
-
-## Edit and rebuild
-
-For a screen experiment, change the labels and layout in `refresh()` in `src/diagnostic.c`. Run the build from the repository root and reload the local page. Changes in `tools/harness/` affect only the simulator. This build produces no flash image.
+Build [TeletypeDJ.html](../build/harness/TeletypeDJ.html) and open it directly in a browser. The page embeds the import-free WebAssembly modules, the pinned Teletype OLED font, the six published XDJ-XZ takes and the synthetic scenario library. It requires no server, network requests or USB. See [Getting started](getting-started.md) for the pinned inputs and toolchain.
 
 ```sh
-python3 -B tools/harness/build.py
-```
-
-Rebuilding needs Python 3, clang with a wasm32 target and `wasm-ld` on PATH or in the installed Rust toolchain. The first build caches the required headers, font sources and libavr32 license under `build/harness/inputs/`. To populate or refresh those inputs from another pinned, patched export, pass `--tree PATH_TO_PREPARED_TREE`. The renderer uses Henrik Theiling’s bitmap font adapted by monome in [libavr32](https://github.com/monome/libavr32/blob/591194c40232d16407e149a19cf38ef0db7ccb76/src/font.c).
-
-The generated HTML and cached inputs live under the ignored `build/` directory. Without `tests/fixtures/replay.csv`, the builder includes just the two-bar synthetic P2 pattern.
-
-## Check for regressions
-
-With the build tools, Playwright for Python and Chromium installed, run this from the repository root. It rebuilds the page before opening it in an offline browser.
-
-```sh
+python3 -B tools/harness/build.py --tree "$tree"
 python3 -B tests/harness.py
 ```
 
-The [harness tests](../tests/harness.py) compare gate levels after every simulated millisecond and packet. Each deck gets a run with display updates enabled and another with them disabled. Both must match the same expected transitions derived from the saved arrival times, deck numbers, beat positions and tempos. The two-bar synthetic pattern always runs. The regression suite requires the [six XZ takes](../tests/fixtures/replay.csv) from this checkout.
+The builder caches the small set of pinned libavr32 inputs in `build/harness/inputs/`. After that, omit `--tree` to use the cached inputs. The browser test rebuilds the HTML and requires Playwright for Python with Chromium installed.
 
-An edge failure names the take, player, OLED mode and first mismatched change. A rise records `[tick_ms, pin_mask, beat_position, bpm_hundredths]`. Mask 1 means TR1 alone and 3 means TR1 and TR2 together. A fall records `[tick_ms, 0]`. For I1 the high time is ten ticks and the guard is 50 ticks. These expectations describe the arrival-driven clock. A future clock with different timing will need its own expected transitions.
+## First run
 
-The browser checks the 128 × 64 canvas for nonuniform output and a response to changing inputs with the clock frozen. It reads musical state directly from the simulated board. There is no saved screenshot, text or row layout to update after a redesign. The separate [native diagnostic tests](../tests/display.c) retain their original wording checks for the bench images.
+The page opens paused in **Both decks playing**. P1 is master at 120 BPM in Am and P2 drives the rack clock at 126.12 BPM in Bm. Tap **MT** beside the USB port. At +5.10%, P2 switches from Bm to Cm −14c. Press Play to watch the pitch reference glide. Tap MT again to return to Bm.
+
+Each deck starts with a local Master Tempo setting of **ON**. A star on the OLED marks a local value. Match it to that deck’s XZ light. A press toggles the knob-selected deck in P1 or P2 mode. In Auto, a press targets the single freshly reported master, even while the rack waits for its beats. An incomplete, conflicting or expired master report leaves both settings unchanged. The button sends no commands to the XZ.
+
+- **Play / Pause** or Space advances or freezes virtual time. Browser Pause sends no deck transport event. **Step** or → reaches the next beat, gate transition or scenario marker in Deck Monitor. I1 steps through its arrival stream.
+- The knob and the **P1 / Auto Master / P2** shortcuts select the clock source. The center third follows the reported tempo master, and the outer thirds select a deck manually. I1 keeps shortcuts 1–6.
+- **Firmware** switches at the same replay time. Deck Monitor maintains an oscillator and keeps both deck histories. I1 produces gates from accepted arrivals from its selected player, with a 50-tick guard. **Preview P2 key** reproduces I1’s separate Bm example and 1.5-second expiry.
+- The two upper timeline lanes show the scheduled deck inputs. Short gray marks show processed beats suppressed by a dropped signal, disconnected USB or a stalled receiver. The two lower lanes plot actual TR1/TR2 pin transitions. Tall input marks indicate beat one. Vertical marks and the buttons below the lanes explain scripted transitions.
+- Drag the playhead or focus it and use arrows in 100 ms increments. Seeking rebuilds from the start. Deck Monitor replays scripted presses and resets live MT presses, knob turns, manual mute, P2 signal loss and stop overrides. I1 keeps the current knob and resets earlier key previews and live signal loss.
+- Replay speed changes how fast the browser advances virtual time. P2 pitch replaces the scripted P2 fader in a synthetic take, from −6.00% to +6.00% in 0.05% increments. The new grid is replayed to the same time. Original recordings stay fixed.
+- **Drop P2 beats** and **Restore P2 beats** affect future arrivals. **Confirmed stop** chooses between muting new gates while keeping phase and continuing gates. **Mute gates** works independently. **Clear stop latch** overrides a latched stop locally. A subsequent explicit stop can reapply it.
+
+## OLED and inspection
+
+The top inverse row shows the clock source, acquisition/LOCK/HOLD/SLEW/MUTE state, local oscillator BPM and selected deck key. A1 and A2 mean Auto Master is following P1 or P2. A? means Auto is waiting for its first source. After a handoff, SLEW can continue at the target BPM while the clock corrects the beat offset. During acquisition or SLEW, the clock corrects one quarter of the phase error each beat. In LOCK it corrects one eighth. Both modes limit the phase adjustment to 2% of the period per beat. LOCK requires three consistent beats within 10 ms and 0.25% of the target period. Once locked, three consecutive phase errors above 15 ms or cadence disagreements restart SLEW. A source change, position jump, tempo change past tolerance or signal loss still changes state immediately.
+
+The selected key shows the analyzed key with Master Tempo on, or the speed-adjusted nearest key and residual cents with it off. An unknown key or unusable varispeed reading clears that field. The inspector shows the internal pitch reference gliding toward the selected key at 100 cents per second along the shorter pitch-class interval. The reference is a diagnostic value. Physical pitch outputs are outside this diagnostic.
+
+Rows 1–6 show the two players with a divider. The arrow shows the rack source and M shows the reported tempo master. Each deck shows transport, reported position and effective BPM, source key and Camelot code, Master Tempo, the estimated nearest key and residual cents. **HELD** means pitch lock is on and **EST** indicates a speed-based estimate. A transient REV?, JMP?, JOG? or LOOP? is a motion candidate. The inverse health row shows **MASTER WAIT** while Auto waits for a usable reference. The inspector shows overlapping conditions, source ages and rejected observations.
+
+Hover over any field, including empty cells or either inverse row. Click or tap to pin and Escape to dismiss. On a keyboard, focus the OLED and use arrows to browse fields. Enter or Space pins the current field there. The **OLED field** list offers the same explanations for touch or keyboard use. Values update during replay without a live announcement on every tick. Hover or focus the jacks, knob, counter, timeline and controls for contextual help. Lamps linger for visibility. The timeline and tests use actual pin levels.
+
+## Scenarios and provenance
+
+| Take | What to inspect |
+| --- | --- |
+| Both decks playing | P1 master, P2 selected, independent bar positions and keys |
+| Front button and Master Tempo | P2 and P1 toggles, Auto handoff, an ignored tap during conflicting reports and return to Bm |
+| Auto Master handoff | P1 → P2 → P1, overlapping claims, stale relay data, a missing beat grid and manual override |
+| Beat broadcasts only | Clock lock with unknown transport, master and key, plus local MT settings |
+| P2 paused and resumed | Both stop policies, preserved local phase and P1 activity |
+| P2 key timeout | A key request expires while beats and fresh status continue |
+| Status lost, beats present | Dependent fields expire at 750 ms and clock lock persists |
+| P2 beats lost, status fresh | Eight local beats during a four-second loss |
+| One missing beat and one bar | HOLD through shorter gaps at the same period |
+| USB disconnected and restored | Invalidation, rearm and rejection of an obsolete reply |
+| P2 returns 60 ms late | Gradual signed phase correction without a double hit |
+| One late beat and a lasting phase shift | A single late beat retains LOCK. Sustained offset triggers SLEW and relock |
+| Tempo, master and source changes | A 120–127–120 ramp, source switches, close and malformed arrivals |
+| Selected key and pitch glide | Am with MT on, Cm −14c with MT off, an independent rack pitch glide and return to tempo lock |
+| Track identity and key replies | A → B → A on P1 media, stale replies, pitch lock and missing keys |
+| Loops, reverse, jog and cue candidates | Natural cue crossing and transient motion evidence |
+| Foreground pressure and timer wrap | Startup silence, redraw pressure, stalled foreground and continued timer edges |
+| Steady 120 BPM reference | A fault-free timing control |
+| Five-minute synthetic 127 BPM grid | An exact fractional phase reference |
+
+The six original recordings stay in [replay.csv](../tests/fixtures/replay.csv). They are **Two decks**, **4-beat loop**, **8-beat loop**, **Pause & resume**, **Tempo sweep** and **5 min at 127 BPM**. They preserve the original payloads and capture ordering. The separate **Two bars at 120 BPM** pattern is synthetic beat input only. Capture silence has no confirmed transport meaning.
+
+To add a synthetic case, extend [monitor.json](../tests/fixtures/monitor.json) and supply a name, watch cue, observation horizon and scripted inputs. [The Python expander](../tools/harness/scenarios.py) generates integer-microsecond beat arrivals, a nominal 200 ms status cadence, bounded service opportunities and markers. At a shared timestamp, the board timer runs before scripted controls and link changes, then status, replies and beats. Outages are half-open. The output clock and all acceptance decisions run inside C. [Browser assertions](../tests/monitor_browser.py) consume the stream embedded by that same expander. Expected results live in the tests.
+
+## What the checks establish
+
+The native and WASM paths exercise the same C decoder, state, clock and renderer. The adapter presents each 138-byte beat frame in 64 + 64 + 10 USB chunks. Tests read actual pin transitions, including falls within long packet gaps. The legacy regression also checks every I1 pin change against an independent recording oracle, with OLED drawing on and off.
+
+The Auto Master take sends the same private master status broadcasts accepted by the AVR32 image through the ECM receive simulation. The monitor relay regression also feeds display reports through the simulated ECM endpoint and compares the resulting gate trace with beats alone. Hardware Auto Master and the display reports use the [Mac status relay](pro-dj-link.md#auto-master) alongside classic beats. The stock XZ relay supplies transport and analyzed key. A synthetic MT observation can supply the initial state. Once pressed, the local setting takes priority for that deck. The simulator operates at millisecond resolution. The relay regression compares software pin transitions.
+
+## GitHub Pages
+
+[Open the live harness](https://jlmitch5.github.io/ttdj/). The footer offers an offline HTML download and a ZIP of the sources and licenses. Extract the ZIP and run `python3 -B tools/harness/build.py` with clang and wasm-ld installed to rebuild without a board checkout.
+
+The [Pages workflow](../.github/workflows/pages.yml) runs on pushes to main or manual dispatch. It fetches the pinned libavr32 font files, builds both browser modules, runs the offline Chromium tests and uploads only the tested HTML as `index.html`. The WebAssembly build uses a simulated USB interface. Native and AVR32 builds retain the board SDK.

@@ -9,10 +9,23 @@
 | Wanted in the rack | Source | First implementation |
 | --- | --- | --- |
 | Beat, effective BPM and beat within bar | [Beat broadcasts](https://djl-analysis.deepsymmetry.org/djl-analysis/beats.html) on UDP 50001, type `0x28` | Select a deck by player number. Ignore mixer beats and other decks. Use beat 1 only when the grid is trustworthy. |
-| Automatic choice of tempo master, playback state and loaded track ID | [Detailed player status](https://djl-analysis.deepsymmetry.org/djl-analysis/vcdj.html), typically sent directly on UDP 50002 to a participating device | Defer. A virtual player normally has to keep announcing itself on UDP 50000. The tempo master and the track you want to harmonize with can differ. |
-| Analyzed key such as F♯ minor | [Track metadata](https://djl-analysis.deepsymmetry.org/djl-analysis/track_metadata.html) or a [rekordbox export](https://djl-analysis.deepsymmetry.org/rekordbox-export-analysis/exports.html) | Start with manual root and mode. Later, use source player, media slot and track ID to look up a key. Invalidate cached entries when media changes. Verify support on the actual player and media type. |
+| Automatic choice of tempo master | [Detailed player status](https://djl-analysis.deepsymmetry.org/djl-analysis/vcdj.html), typically sent directly on UDP 50002 to a participating device | Deck Monitor uses the master observation from the Mac relay. |
+| Playback state and loaded track ID | The same detailed player status | The Mac monitor relay supplies both decks' transport and track identity to the OLED. |
+| Analyzed key such as F♯ minor | [Track metadata](https://djl-analysis.deepsymmetry.org/djl-analysis/track_metadata.html) or a [rekordbox export](https://djl-analysis.deepsymmetry.org/rekordbox-export-analysis/exports.html) | The Mac monitor relay looks up the source player, slot and track ID in the background. |
 
 Deep Symmetry's [packet reference](https://djl-analysis.deepsymmetry.org/djl-analysis/packets.html) documents observed behavior. [Stage 7](stage-7-key.md) verified metadata lookup from a Mac using an XDJ-XZ on firmware 1.26 with a rekordbox USB export.
+
+## Auto Master
+
+The Deck Monitor knob selects P1 in the left third, Auto Master in the center third and P2 in the right third. The OLED displays A1 or A2 for the automatic clock source. In Auto, both decks need fresh status with exactly one playing master with a usable beat grid. Overlapping claims, handoff in progress, a missing grid or status older than 750 ms suspend corrections. The oscillator keeps running after acquisition and slews once the new master has credible beat arrivals. Turn the knob to the left or right to take manual control.
+
+The Mac helper's `--master` mode joins the isolated XDJ-XZ link as a software player and forwards only the master observation from each P1/P2 status. It runs until stopped and skips track metadata queries. Teletype receives the private UDP broadcast on port 49154 with its existing CDC-ECM broadcast filter. The packet contains the player, reported master eligibility, handoff state and a sender sequence. Older or duplicate packets do not refresh the board's status. The sequence uses the Mac's boot-relative clock. Reconnect the adapter after a Mac reboot to clear its receive session.
+
+Build the helper offline with `bash tools/build-key-probe.sh PATH_TO_PINNED_LIBDJLINK`. For a bench run, `key-bridge --monitor <isolated XZ interface>` adds a 28-byte display report on UDP 49155. It carries wire version, player, transport, analyzed key, Master Tempo observation, media identity, Q20 rate and sender sequence. Track changes clear the previous key while the Mac checks the new track. Display reports expire after 750 ms. The clock keeps using the beat and master paths during pause, missing metadata or display report expiry.
+
+The standalone XZ's 292-byte status provides transport and load identity. The extended Master Tempo byte is absent. The Mac keeps reporting MT as unknown. The Deck Monitor uses per-deck local settings for pitch calculations. **MT ON\*** and **MT OFF\*** mark these local values. Both start on at power-up. Tap the Teletype front button to match the XZ light on the selected deck. Auto targets the one freshly reported master, including a paused master, and ignores a press during an ambiguous handoff.
+
+Each setting survives track changes, status loss and USB reconnection until power-off. The button changes only the local key and pitch calculation. Teletype sends no settings packets and never stores button choices in flash. The [offline harness](harness.md) includes a playable front-button scenario, automatic handoffs, relay outages and the live display packet receiver.
 
 ### Decode a beat
 

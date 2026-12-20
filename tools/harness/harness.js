@@ -1,6 +1,9 @@
 "use strict";
-const firmware = new WebAssembly.Module(Uint8Array.from(atob("__BOARD__"), c => c.charCodeAt(0)));
+const moduleFrom = base64 => new WebAssembly.Module(Uint8Array.from(atob(base64), c => c.charCodeAt(0)));
+const firmware = moduleFrom("__BOARD__");
+const monitorFirmware = moduleFrom("__MONITOR__");
 const takes = __TAKES__;
+const synthetic = __SCENARIOS__;
 const names = {
   dual: "Two decks", loop4_retry: "4-beat loop", loop8: "8-beat loop",
   transport: "Pause & resume", sweep: "Tempo sweep", steady: "5 min at 127 BPM", test: "Two bars at 120 BPM"
@@ -9,86 +12,250 @@ const $ = id => document.getElementById(id);
 const pad = (n, size = 2) => String(n).padStart(size, "0");
 const time = us => pad(Math.floor(us / 60000000)) + ":" + pad(Math.floor(us / 1000000) % 60)
                  + "." + pad(Math.floor(us / 1000) % 1000, 3);
-const center = player => Math.round((player - 0.5) * 4096 / 6);
-let board, payload, pixels, events, players, end, cursor, index, result;
-let adc = center(2), playing = false, lastFrame, lastPlayer;
+const centered = (p, bins) => Math.round((p - 0.5) * 4096 / bins);
+const center = p => centered(p, 6); // I1 ADC centers, also used by the edge oracle.
+const monitorMode = () => $("mode").value === "monitor";
+const knobCenter = p => monitorMode() ? p === 0 ? 2048 : centered(p, 2) : center(p || 1);
+const states = ["WAIT", "ACQ", "LOCK", "HOLD", "SLEW", "MUTE"];
+const signed = (n, d = 0) => (n < 0 ? "−" : "+") + Math.abs(n).toFixed(d);
+const asSigned = n => n | 0;
+const packed = hex => Uint8Array.from(hex.match(/../g), pair => parseInt(pair, 16));
+let board, payload, pixels, events, beatEvents, end, cursor, index, result, take, edgeLog, stateLog;
+let adc, playing = false, lastFrame, lastPlayer, frame, tickTime, lastBeat, incoming, delivered, remainder;
+let manualMute, dropped, pitchOverride, remembered, connected, suppressed;
 const lights = Array(4).fill(-Infinity);
 const ctx = $("oled").getContext("2d");
 const image = ctx.createImageData(128, 64);
 const decoder = new TextDecoder();
 
+function words(ptr, n) {
+  return Array.from(new Uint32Array(board.memory.buffer, ptr, n));
+}
+function rack() {
+  const [player,state,period,error,age,tr1,tr2,local,usb,tick,tx,rx,keep,draws,auto,masterWait,masterTarget] =
+    words(board.clock_data(), 17);
+  return {player,state,period,error:asSigned(error)/65536,age,tr1,tr2,local,usb,tick,tx,rx,keep,draws,auto,masterWait,masterTarget};
+}
+function deck(p) {
+  const [beats,repeats,invalid,stale,failed,status,beatAge,statusAge,bpm,position,transport,
+    known,flags,track,key,estimate,cents,mt,speed,note,metadata,source,slot,type,stopped,
+    positionMs,cue,base,beatSpeed,generation,beatFresh,noteAge,keyAge,masterAge,masterRole,
+    effectiveMt,localMt] = words(board.deck_data(p), 37);
+  return {beats,repeats,invalid,stale,failed,status,beatAge,statusAge,bpm,position,transport,known,
+    flags,track,key,estimate,cents:asSigned(cents),mt,speed,note,metadata,source,slot,type,
+    stopped,positionMs,cue,base,beatSpeed,generation,beatFresh,noteAge,keyAge,masterAge,masterRole,
+    effectiveMt,localMt};
+}
+function rackPitch() {
+  const [target,targetCents,tracked,trackedCents,slewing,mt] = words(board.pitch_data(), 6);
+  return {target,targetCents:asSigned(targetCents),tracked,trackedCents:asSigned(trackedCents),slewing,mt};
+}
+function player() { return monitorMode() ? rack().player : board.player(); }
+function cString(ptr, size = 22) {
+  const raw = new Uint8Array(board.memory.buffer, ptr, size);
+  return decoder.decode(raw.subarray(0, raw.indexOf(0)));
+}
+function readLine(i) { return cString(board.line(i)); }
+
 function coldStart() {
-  board = new WebAssembly.Instance(firmware).exports;
-  board.boot(adc);
+  board = new WebAssembly.Instance(monitorMode() ? monitorFirmware : firmware).exports;
+  if (monitorMode()) {
+    board.boot_at(adc, take.offset ?? 0);
+    board.policy(Number($("policy").value));
+  } else board.boot(adc);
+  configureFields();
   pixels = new Uint8Array(board.memory.buffer, board.screen(), 128 * 64);
   payload = new Uint8Array(board.memory.buffer, board.payload(), 96);
-  index = cursor = 0;
+  index = cursor = tickTime = incoming = delivered = 0;
+  lastBeat = null;
+  edgeLog = [];
+  stateLog = [];
   lights.fill(-Infinity);
+  remembered = new Map();
+  suppressed = new Set();
+  manualMute = dropped = false;
+  connected = true;
   result = "Waiting for input";
 }
 
-// Preserve microsecond arrival order even when several packets share a tick.
-// The board's interrupt clock advances independently of browser frame rate.
-function runTo(target) {
-  const previousIndex = index;
-  while (index < events.length && events[index].us <= target) {
-    const event = events[index++];
-    board.advance(Math.floor(event.us / 1000));
-    payload.set(event.data);
-    const mask = board.beat();
+function sampleState(timer = false) {
+  if (!monitorMode()) return;
+  const c = rack();
+  if (stateLog.at(-1)?.[1] !== c.state) stateLog.push([timer ? board.timer_state_at() : tickTime, c.state]);
+}
+function drainEdges() {
+  const n = board.edge_count();
+  if (board.edge_overflow()) throw Error("Simulation gate-transition buffer overflow");
+  const buffer = new Uint32Array(board.memory.buffer, board.edge_data(), 2 * n);
+  for (let j = 0; j < n; ++j) {
+    const at = buffer[2*j], mask = buffer[2*j+1];
+    edgeLog.push([at, mask]);
     if (mask && playing) {
       const now = performance.now();
       lights.forEach((_, i) => { if (mask & (1 << i)) lights[i] = now; });
     }
-    result = mask === 3 ? "TR1 + TR2" : mask ? "TR1" :
-      event.player !== board.player() ? "Other player" : "Suppressed · 50 ms guard";
   }
-  cursor = target;
-  board.advance(Math.floor(target / 1000));
-  if (previousIndex === index && lastPlayer !== board.player()) result = "Following P" + board.player();
+  board.edge_clear();
+}
+function advance(us) {
+  const target = Math.floor(us / 1000);
+  const ranTimer = tickTime < target;
+  while (tickTime < target) {
+    tickTime = board.advance(target);
+    drainEdges();
+  }
+  sampleState(ranTimer);
 }
 
-function seek(target) {
+function deliver(event) {
+  const m = monitorMode(), d = event.args;
+  switch (event.kind) {
+    case "link":
+      connected = Boolean(d[0]);
+      board.link(d[0]);
+      result = connected ? "USB reattached" : "USB disconnected";
+      break;
+    case "pressure": if (m) board.pressure(d[0]); break;
+    case "select": if (m || d[0]) { board.turn(adc = knobCenter(d[0])); board.sample(); } break;
+    case "front": if (m) toggleMt(); break;
+    case "status": if (m) board.status(...d); break;
+    case "master": if (m) board.master_signal(...d); break;
+    case "save_request": if (m) remembered.set(d[0], words(board.request_data(), 8)); break;
+    case "reply": if (m && remembered.get(d[0])?.[0]) board.reply(...remembered.get(d[0]), d[1]); break;
+    case "service": {
+      if (!m) break;
+      const r = words(board.request_data(), 8);
+      if (d.includes(r[0])) board.reply(...r, ({101:9,201:11,202:9,203:11,204:11})[r[7]] ?? 255);
+      break;
+    }
+    case "beat": {
+      ++incoming;
+      lastBeat = event;
+      if (!connected || (dropped && event.player === 2)) {
+        suppressed.add(event);
+        result = connected ? "P2 broadcast suppressed" : "USB down";
+        break;
+      }
+      const count = m ? rack().rx : 0;
+      payload.set(event.data);
+      const mask = board.beat();
+      if (!m || rack().rx !== count) ++delivered;
+      else suppressed.add(event);
+      result = m ? "P" + event.player + " beat observation" : mask === 3 ? "TR1 + TR2" : mask ? "TR1" :
+        event.player !== board.player() ? "Other player" : "Suppressed · 50 ms guard";
+      break;
+    }
+  }
+  drainEdges();
+  sampleState();
+}
+
+// At a shared tick the timer runs first. The ordered stream then applies
+// controls, status and metadata, followed by wire-order beat deliveries.
+function runTo(target) {
+  target = Math.min(end, Math.max(cursor, Math.floor(target)));
+  while (index < events.length && events[index].us <= target) {
+    const event = events[index++];
+    advance(event.us);
+    deliver(event);
+  }
+  cursor = target;
+  advance(cursor);
+}
+
+function seek(target, keepSource = false) {
+  if (monitorMode() && !keepSource) adc = knobCenter(take.player);
   coldStart();
   runTo(target);
   board.sample();
-  if (target === end) pause();
+  if (target === end) playing = false;
+  remainder = 0;
   lastFrame = performance.now();
   paint();
 }
 
-function loadTake(initial = false) {
-  playing = false;
-  const name = $("take").value;
-  events = takes[name].map(([us, hex]) => {
-    const data = Uint8Array.from(hex.match(/../g), pair => parseInt(pair, 16));
-    return {us, data, player:data[0x21], position:data[0x5c]};
-  });
-  players = [...new Set(events.map(e => e.player))].sort();
-  $("labels").replaceChildren(...players.map(p => playerButton(p)));
-  $("source").textContent = name === "test" ? "Synthetic input" : "XDJ-XZ capture";
-  end = events.at(-1).us + 600000; // let the final pulse fall and OLED settle
-  $("seek").max = end;
-  $("duration").textContent = " / " + time(end);
-  adc = center(players.includes(2) ? 2 : players[0]);
-  const cue = initial && name === "dual" && events.find(e => e.player === 2 && e.position === 1);
-  lastPlayer = null;
-  seek(cue ? cue.us : 0);
+function beatEvent(us, data) {
+  return {us, kind:"beat", data, player:data[0x21], position:data[0x5c]};
 }
 
-function readLine(i) {
-  const raw = new Uint8Array(board.memory.buffer, board.line(i), 22);
-  return decoder.decode(raw.subarray(0, raw.indexOf(0)));
+// Only an explicit pitch override rebuilds a synthetic input grid. The
+// original saved packets and the builder-expanded default events are immutable.
+function replacePitch(input, pitch) {
+  const speed = Math.round((10000 + pitch) * 1048576 / 10000);
+  const template = input.find(e => e.kind === "beat" && e.player === 2).data;
+  const adjusted = input.filter(e => e.kind !== "beat" || e.player !== 2).map(e =>
+    e.kind === "status" && e.args[0] === 2 && e.args[9] > 0
+      ? {...e, args:e.args.map((v,i) => i === 9 ? speed : v)} : e);
+  const period = 6000000000 * 1048576 / (take.base * speed);
+  let phase = 0, i = 0, repeat = 0;
+  for (let n = 0; ; ++n) {
+    let us = Math.round(take.start + n * period + phase);
+    while (i < take.p2_phase.length && take.p2_phase[i][0] <= us) {
+      phase += take.p2_phase[i++][1];
+      us = Math.round(take.start + n * period + phase);
+    }
+    if (us > end) break;
+    if (take.p2_windows.some(([a,b]) => a <= us && us < b)) continue;
+    const data = template.slice();
+    new DataView(data.buffer).setUint32(0x54, speed);
+    data[0x5c] = (take.p2_first - 1 + n) % 4 + 1;
+    adjusted.push(beatEvent(us, data));
+    while (repeat < take.p2_repeats.length && take.p2_repeats[repeat][0] <= us) {
+      const after = take.p2_repeats[repeat++][1];
+      if (us + after <= end) adjusted.push(beatEvent(us + after, data));
+    }
+  }
+  take.p2_extra.forEach(([us, hex]) => adjusted.push(beatEvent(us, packed(hex))));
+  return adjusted.sort((a,b) => a.us - b.us || Number(a.kind === "beat") - Number(b.kind === "beat"));
+}
+function loadEvents() {
+  const input = take.events.map(([us,kind,data]) =>
+    kind === "beat" ? beatEvent(us, packed(data)) : {us,kind,args:data});
+  events = pitchOverride === null ? input : replacePitch(input, pitchOverride);
+  beatEvents = events.filter(e => e.kind === "beat");
+}
+
+function loadTake(initial = false) {
+  playing = false;
+  cancelAnimationFrame(frame);
+  hideHelp();
+  const name = $("take").value;
+  take = synthetic[name] ?? {
+    name:names[name], source:name === "test" ? "Synthetic beat packets" : "XDJ-XZ capture",
+    duration:takes[name].at(-1)[0] + 600000, player:2, markers:[],
+    watch:name === "test" ? "Two bars of 120 BPM on P2." : "Recorded beat arrivals. A gap has no confirmed transport meaning.",
+    events:takes[name].map(([us, hex]) => [us, "beat", hex])
+  };
+  end = take.duration;
+  pitchOverride = null;
+  $("pitch").value = take.pitch ?? 0;
+  loadEvents();
+  if (!synthetic[name]) take.player = beatEvents.some(e => e.player === 2) ? 2 : beatEvents[0].player;
+  $("source").textContent = take.source;
+  $("watch").textContent = take.watch;
+  $("seek").max = end;
+  $("duration").textContent = " / " + time(end);
+  $("markers").replaceChildren(...take.markers.map(([us, label]) => {
+    const button = document.createElement("button");
+    button.textContent = time(us).slice(0,8) + " " + label;
+    button.dataset.help = "Scenario marker";
+    button.dataset.marker = label;
+    button.dataset.time = us;
+    return button;
+  }));
+  adc = knobCenter(take.player);
+  lastPlayer = null;
+  seek(initial ? take.cue ?? 0 : 0);
 }
 
 function paint() {
-  const player = board.player();
-  if (lastPlayer !== player) {
-    lastPlayer = player;
-    document.querySelectorAll("[data-player]").forEach(b =>
-      b.setAttribute("aria-pressed", Number(b.dataset.player) === player));
-    drawTracks();
-  }
+  const p = player(), m = monitorMode();
+  const c = m ? rack() : {tr1:board.tr1(),tr2:board.tr2()};
+  lastPlayer = p;
+  document.querySelectorAll("[data-player]").forEach(b => {
+    const choice = b.closest("#dial") && c.auto ? 0 : p;
+    b.setAttribute("aria-pressed", Number(b.dataset.player) === choice);
+  });
   for (let i = 0; i < pixels.length; ++i) {
     const v = pixels[i] * 17;
     image.data[i*4] = v;
@@ -97,56 +264,95 @@ function paint() {
     image.data[i*4+3] = v ? 255 : 0;
   }
   ctx.putImageData(image, 0, 0);
-  $("oled").setAttribute("aria-label", Array.from({length:8}, (_, i) => readLine(i)).join("\n"));
-  $("player").textContent = "P" + player + " · ID " + pad(board.run_id());
+  $("player").textContent = m
+    ? (c.auto ? c.masterWait && !c.period ? "Auto" : "Auto · P" + p : "P" + p) + " · " + states[c.state]
+    : "P" + p + " · ID " + pad(board.run_id());
   $("knob").style.setProperty("--turn", (adc / 4095 * 300 - 150) + "deg");
   $("knob").setAttribute("aria-valuenow", adc);
   $("knob").setAttribute("aria-valuetext", $("player").textContent);
-  $("count1").textContent = pad(board.tr1(), 3);
-  $("count2").textContent = pad(board.tr2(), 3);
+  $("count1").textContent = pad(c.tr1, 3);
+  $("count2").textContent = pad(c.tr2, 3);
+  const pinMask = board.pins();
   lights.forEach((t, i) => $("lamp" + (i+1)).classList.toggle("lit",
-    !!(board.pins() & (1 << i)) || (playing && performance.now() - t < 95)));
+    !!(pinMask & (1 << i)) || (playing && performance.now() - t < 95)));
   if (inspected) showSignal();
   $("time").textContent = time(cursor);
   $("seek").value = cursor;
   $("seek").setAttribute("aria-valuetext", time(cursor));
   $("head").style.left = (cursor / end * 100) + "%";
-  $("packet").textContent = "Packet " + index + " / " + events.length;
-  const e = events[index - 1];
-  $("detail").textContent = e ? "P" + e.player + " · Beat " + e.position + " · " + time(e.us) : "";
+  $("packet").textContent = "Beats " + incoming + " / " + beatEvents.length;
+  $("detail").textContent = lastBeat ? "P" + lastBeat.player + " · B" + lastBeat.position + " · " + time(lastBeat.us) : "";
   $("result").textContent = result;
   $("step").disabled = cursor >= end;
-  $("key").disabled = player !== 2 || cursor >= end;
+  $("key").hidden = m;
+  $("key").disabled = p !== 2 || cursor >= end;
+  $("policyControl").hidden = $("mute").hidden = $("override").hidden = !m;
+  $("pitchControl").hidden = !synthetic[$("take").value];
+  $("pitchValue").textContent = signed(Number($("pitch").value) / 100, 2) + "%";
+  $("loss").textContent = dropped ? "Restore P2 beats" : "Drop P2 beats";
+  $("loss").setAttribute("aria-pressed", dropped);
+  $("mute").setAttribute("aria-pressed", manualMute);
+  $("firmwareName").textContent = m ? "Deck Monitor" : "I1";
+  if ($("front").textContent !== (m ? "MT" : "")) {
+    $("front").textContent = m ? "MT" : "";
+    $("front").setAttribute("aria-label", m ? "Front button · Toggle local Master Tempo" : "Front button");
+  }
+  $("resetNote").textContent = m
+    ? "Seeking resets live MT presses, knob turns, mute, signal loss and stop overrides. Pitch and stop policy apply from the start."
+    : "I1 uses beat arrivals and ignores synthetic status and keys. Seeking keeps the current knob and clears live injections.";
+  $("dial").querySelectorAll("button").forEach(b =>
+    b.hidden = m ? Number(b.dataset.player) > 2 : Number(b.dataset.player) === 0);
   if ($("play").dataset.state !== String(playing)) {
     $("play").dataset.state = playing;
     $("play").innerHTML = playing ?
       '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" style="stroke-width:4"/></svg>Pause' :
       '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l13-8z"/></svg>Play';
   }
+  drawTracks();
+  paintInspector(c);
 }
 
+const LANE = 33;
 function drawTracks() {
-  const canvas = $("beats"), width = canvas.clientWidth, height = 46 * players.length;
+  const canvas = $("beats"), width = canvas.clientWidth, height = LANE * 4;
   const scale = devicePixelRatio;
-  canvas.style.height = height + "px";
-  canvas.width = width * scale;
-  canvas.height = height * scale;
+  if (canvas.width !== Math.round(width * scale) || canvas.height !== Math.round(height * scale)) {
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+  }
   const c = canvas.getContext("2d");
-  c.scale(scale, scale);
-  players.forEach((p, i) => {
-    const y = i * 46, selected = board.player() === p;
-    c.fillStyle = selected ? "#f6efd0" : "#eeeee9";
-    c.fillRect(0, y, width, 46);
-    c.fillStyle = selected ? "#e1d6a9" : "#d5d5cd";
-    for (let j = 1; j < 10; ++j) c.fillRect(Math.round(j * width / 10), y, 1, 46);
-    for (const e of events) {
-      if (e.player !== p) continue;
-      const down = e.position === 1, h = down ? 30 : 16;
-      c.fillStyle = selected ? (down ? "#75551b" : "#c09735") : (down ? "#525752" : "#93978f");
-      const w = Math.min(3, width / events.length * .54);
-      c.fillRect(Math.round(e.us / end * width), y + (46 - h) / 2, w, h);
-    }
-  });
+  c.setTransform(scale, 0, 0, scale, 0, 0);
+  const selected = lastPlayer;
+  for (let i = 0; i < 4; ++i) {
+    const y = i * LANE;
+    c.fillStyle = selected === i + 1 && i < 2 ? "#f6efd0" : i < 2 ? "#eeeee9" : "#e5e8df";
+    c.fillRect(0, y, width, LANE);
+    c.fillStyle = "#d5d5cd";
+    c.fillRect(0, y, width, 1);
+    for (let j = 1; j < 10; ++j) c.fillRect(Math.round(j * width / 10), y, 1, LANE);
+  }
+  for (const e of beatEvents) {
+    if (e.player > 2) continue;
+    const h = e.position === 1 ? 23 : 12;
+    c.fillStyle = suppressed.has(e) ? "#b9b6ab" : e.player === selected ? "#967026" : "#747d71";
+    const x = Math.round(e.us / end * width), y = (e.player - 1) * LANE + (LANE - h) / 2;
+    c.fillRect(x, y, 1.5, suppressed.has(e) ? 4 : h);
+  }
+  for (let i = 0; i < edgeLog.length; ++i) {
+    const [t, mask] = edgeLog[i];
+    if (!mask) continue;
+    const fall = edgeLog[i+1]?.[0] ?? tickTime;
+    const x = t * 1000 / end * width, w = Math.max(1.5, (fall - t) * 1000 / end * width);
+    c.fillStyle = "#3a6853";
+    c.fillRect(x, LANE * 2 + 7, w, LANE - 14);
+    if (mask & 2) c.fillRect(x, LANE * 3 + 7, w, LANE - 14);
+  }
+  for (const [us] of take.markers) {
+    const x = us / end * width;
+    c.fillStyle = "#936638";
+    c.fillRect(x, 0, 1, height);
+    c.fillRect(x - 2, 0, 5, 5);
+  }
 }
 
 function pause() {
@@ -155,11 +361,12 @@ function pause() {
   board.sample();
   paint();
 }
-let frame;
 function tick(now) {
   const dt = Math.max(0, now - lastFrame);
   lastFrame = now;
-  runTo(Math.min(end, cursor + dt * 1000 * Number($("speed").value)));
+  const us = remainder + dt * 1000 * Number($("speed").value);
+  remainder = us % 1;
+  runTo(cursor + Math.floor(us));
   if (cursor >= end) return pause();
   paint();
   frame = requestAnimationFrame(tick);
@@ -172,24 +379,43 @@ function toggle() {
   paint();
   frame = requestAnimationFrame(tick);
 }
+function step() {
+  pause();
+  if (!monitorMode()) {
+    runTo(events[index]?.us ?? end);
+  } else {
+    let limit = end;
+    for (let i = index; i < events.length; ++i) {
+      if (["beat","select","front","link","reply","pressure"].includes(events[i].kind)) {
+        limit = events[i].us;
+        break;
+      }
+    }
+    for (const [us] of take.markers) if (us > cursor && us < limit) limit = us;
+    const n = edgeLog.length, s = stateLog.length;
+    while (cursor < limit && edgeLog.length === n && stateLog.length === s)
+      runTo(Math.min(limit, (Math.floor(cursor / 1000) + 1) * 1000));
+  }
+  board.sample();
+  paint();
+}
 
 function turn(value) {
   adc = Math.min(4095, Math.max(0, Math.round(value)));
   board.turn(adc);
-  if (!playing) board.sample();
-  if (board.player() !== lastPlayer) result = "Following P" + board.player();
+  if (monitorMode() || !playing) board.sample();
+  sampleState();
+  if (player() !== lastPlayer) result = "Following P" + player();
   paint();
 }
-
 function playerButton(p) {
   const b = document.createElement("button");
-  b.textContent = "P" + p;
+  b.textContent = p ? "P" + p : "Auto Master";
   b.dataset.player = p;
-  b.title = "Select player " + p;
-  b.onclick = () => turn(center(p));
+  b.dataset.help = "Player selection";
+  b.onclick = () => turn(knobCenter(p));
   return b;
 }
-
 // Separate panel inputs from the I1 diagnostic. They have no I1 handlers.
 const panel = {triggers: Array(8).fill(false), button: false, cv: 0};
 let inspected;
@@ -200,11 +426,24 @@ function showSignal() {
   if (!$("signal").hidden) $("signal").textContent = inspected();
 }
 
+function toggleMt() {
+  const p = board.front();
+  result = p ? "P" + p + " · Local MT " + (deck(p).effectiveMt ? "ON" : "OFF") : "MT unchanged · no target";
+}
+
 function momentary(button, name, set) {
   const press = down => {
+    if (down === (button.getAttribute("aria-pressed") === "true")) return;
     set(down);
     button.setAttribute("aria-pressed", down);
-    inspected = () => name + (down ? " · held" : " · released") + " · unused by I1";
+    if (button.id === "front" && monitorMode()) {
+      inspected = null;
+      if (down) toggleMt();
+      showSignal();
+      paint();
+      return;
+    }
+    inspected = () => name + (down ? " · held" : " · released") + " · inspection only";
     showSignal();
   };
   const release = () => { if (button.getAttribute("aria-pressed") === "true") press(false); };
@@ -227,9 +466,13 @@ function makePanel() {
     const b = document.createElement("button");
     b.className = "jack";
     b.setAttribute("aria-label", name);
-    b.title = name;
+    b.dataset.help = name;
     b.innerHTML = "<span>" + label + "</span>";
-    if (lamp) b.appendChild(document.createElement("em")).id = lamp;
+    if (lamp) {
+      const light = b.appendChild(document.createElement("em"));
+      light.id = lamp;
+      light.dataset.help = name + " lamp";
+    }
     document.querySelector("." + bank).append(b);
     return b;
   }
@@ -254,10 +497,10 @@ function makePanel() {
     const tr = jack("tr", i, "Trigger output " + i, "lamp" + i);
     const cv = jack("cv", i, "CV output " + i, "cvLamp" + i);
     inspect(tr, () => "TR" + i + " · " + (board.pins() & (1 << (i-1)) ? "high" : "low")
-      + ["", " · beat", " · downbeat", " · unused by I1", " · unused by I1"][i]);
+      + ["", " · beat", " · downbeat", " · idle", " · idle"][i]);
     inspect(cv, () => "CV" + i + " · 0 V · unused by I1");
   }
-  for (let i = 1; i <= 6; ++i) $("dial").append(playerButton(i));
+  for (const p of [1,0,2,3,4,5,6]) $("dial").append(playerButton(p));
   document.addEventListener("pointerdown", e => {
     if (!e.target.closest(".jack,#front,#cvControl")) {
       inspected = null;
@@ -282,34 +525,72 @@ function makePanel() {
   };
 }
 
-for (const [value, text] of Object.entries(names)) {
-  if (takes[value]) $("take").add(new Option(text, value));
+function startHarness() {
+  const generated = document.createElement("optgroup");
+  generated.label = "Synthetic Deck Monitor scenarios";
+  for (const [value, scenario] of Object.entries(synthetic)) generated.append(new Option(scenario.name, value));
+  const legacy = document.createElement("optgroup");
+  legacy.label = "Beat packet replays";
+  for (const [value, label] of Object.entries(names)) if (takes[value]) legacy.append(new Option(label, value));
+  $("take").append(generated, legacy);
+  $("take").onchange = () => loadTake();
+  $("mode").onchange = () => {
+    const p = take.events.some(e => e[1] === "select") ? take.player : lastPlayer;
+    pauseForMode();
+    hideHelp();
+    adc = knobCenter(Math.min(monitorMode() ? 2 : 6, p));
+    seek(cursor, true);
+  };
+  $("restart").onclick = () => seek(0);
+  $("seek").oninput = e => seek(Number(e.target.value));
+  $("seek").onkeydown = e => {
+    if (!["ArrowLeft","ArrowRight","ArrowDown","ArrowUp"].includes(e.key)) return;
+    e.preventDefault();
+    const change = ["ArrowRight","ArrowUp"].includes(e.key) ? 100000 : -100000;
+    seek(Math.min(end, Math.max(0, cursor + change)));
+  };
+  $("play").onclick = toggle;
+  $("step").onclick = step;
+  $("loss").onclick = () => { dropped = !dropped; paint(); };
+  $("mute").onclick = () => { board.mute(manualMute = !manualMute); board.sample(); paint(); };
+  $("policy").onchange = () => { board.policy(Number($("policy").value)); board.sample(); paint(); };
+  $("override").onclick = () => { board.local_play(); board.sample(); paint(); };
+  $("pitch").oninput = () => {
+    pauseForMode();
+    pitchOverride = Number($("pitch").value);
+    loadEvents();
+    seek(cursor);
+  };
+  $("key").onclick = () => {
+    board.key();
+    if (!playing) board.sample();
+    result = "P2 key injected";
+    paint();
+  };
+  $("help").onclick = () => $("guide").showModal();
+  $("close").onclick = () => $("guide").close();
+  document.addEventListener("keydown", e => {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || $("guide").open ||
+        e.target.matches("input,select,#oled")) return;
+    if (/^[1-6]$/.test(e.key) && (!monitorMode() || Number(e.key) <= 2)) turn(knobCenter(Number(e.key)));
+    if (e.key === "ArrowRight") $("step").click();
+    if (e.code === "Space" && !e.target.matches("button")) { e.preventDefault(); toggle(); }
+  });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+  makePanel();
+  for (const p of [1,2]) $("labels").append(playerButton(p));
+  for (const p of [1,2]) {
+    const tag = document.createElement("span");
+    tag.textContent = "TR" + p;
+    tag.dataset.help = "TR" + p + " timeline";
+    tag.tabIndex = 0;
+    $("labels").append(tag);
+  }
+  setupInspector();
+  loadTake(true);
+  new ResizeObserver(drawTracks).observe($("beats").parentElement);
 }
-$("take").onchange = () => { cancelAnimationFrame(frame); loadTake(); };
-$("restart").onclick = () => seek(0);
-$("seek").oninput = e => seek(Number(e.target.value));
-$("play").onclick = toggle;
-$("step").onclick = () => {
-  pause();
-  runTo(events[index]?.us ?? end);
-  board.sample();
-  paint();
-};
-$("key").onclick = () => {
-  board.key();
-  if (!playing) board.sample();
-  result = "P2 key injected";
-  paint();
-};
-$("help").onclick = () => { pause(); $("guide").showModal(); };
-$("close").onclick = () => $("guide").close();
-document.addEventListener("keydown", e => {
-  if (e.altKey || e.ctrlKey || e.metaKey || $("guide").open || e.target.matches("input,select")) return;
-  if (/^[1-6]$/.test(e.key)) turn(center(Number(e.key)));
-  if (e.key === "ArrowRight") $("step").click();
-  if (e.code === "Space" && !e.target.matches("button")) { e.preventDefault(); toggle(); }
-});
-document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
-makePanel();
-loadTake(true);
-new ResizeObserver(drawTracks).observe($("beats").parentElement);
+function pauseForMode() {
+  playing = false;
+  cancelAnimationFrame(frame);
+}

@@ -1,6 +1,6 @@
 # Getting started
 
-The quickest way to explore TeletypeDJ is to build its browser harness. The commands below are for a shell on macOS, the platform used for development. All paths are relative to the checkout. The two Git downloads need internet access. After that, building and replaying beats work offline with the tools installed.
+Open the [hosted harness](https://jlmitch5.github.io/ttdj/) and choose **Download offline HTML** for a copy that works without a network. To build your own, follow the steps below. The commands below are for a shell on macOS, the platform used for development. All paths are relative to the checkout. The two Git downloads need internet access. After that, building and replaying beats work offline with the tools installed.
 
 ## 1. Prepare the board sources
 
@@ -30,6 +30,7 @@ You can also open the HTML file directly. It embeds the board code, bitmap font 
 ## 3. Check changes
 
 ```sh
+bash tools/test.sh "$tree" --deck-monitor
 bash tools/test.sh "$tree" --bench-slice
 python3 -m venv .venv
 .venv/bin/python -m pip install playwright
@@ -37,23 +38,23 @@ python3 -m venv .venv
 .venv/bin/python -B tests/harness.py
 ```
 
-The first command runs both the passive and I1 host checks with simulated USB, including the report decoder, descriptor handling, transfer completion, pulse and OLED cases. It needs no firmware toolchain. The browser tests rebuild the current sources and replay the [published fixture](../tests/fixtures/replay.csv). Only Playwright setup requires an additional download. The tests never start an exchange with hardware.
+The native commands cover the Deck Monitor oscillator and simulated passive ECM, then the legacy passive and I1 behaviors. They need no firmware toolchain. The browser tests rebuild the current sources and replay the published and synthetic fixtures. Chromium setup requires an additional download. The tests never start an exchange with hardware.
 
 For a quick look at synthetic inputs without any dependencies beyond Python, try `python3 -B tools/send.py --beats`. With no `--send` flag it prints a preview and opens no socket.
 
 ## Firmware builds
 
-For AVR32 cross-compilation, follow the [Stage 1 VM and compiler setup](stage-1-build.md) and use its VM-shared `stage_root` directory as the export destination. The helper expects the dedicated Podman connection `ttdj-builder` and the cached builder image pinned by digest. The following checks the current I1 build only.
+For AVR32 cross-compilation, follow the [Stage 1 VM and compiler setup](stage-1-build.md) and use its VM-shared `stage_root` directory as the export destination. The helper expects the dedicated Podman connection `ttdj-builder` and the cached builder image pinned by digest. Use a separate fresh export for each firmware variant. This example builds and audits Deck Monitor.
 
 ```sh
 set -eu
 tree=$(bash tools/prepare.sh build/upstream/multipass "${stage_root:?set the VM share first}")
-bash tools/test.sh "$tree" --bench-slice
-bash tools/build.sh "$tree" --bench-slice
-python3 tools/check-stage2.py "$tree/multipass/monome_euro/teletype" --stage 8 --bench --create
+bash tools/test.sh "$tree" --deck-monitor
+bash tools/build.sh "$tree" --deck-monitor
+python3 -B tools/check-stage2.py "$tree/multipass/monome_euro/teletype" --deck-monitor --create
 ```
 
-For Stage 8A omit `--bench-slice` from both commands and `--bench` from the image checker. Source and flags must match the intended variant. Earlier stage notes are historical records and may require local snapshots absent from the public repository. Do not flash a raw `multipass_tt.hex`. It contains startup-region data. This is a build and audit procedure only.
+For I1, pass `--bench-slice` to the test and build helpers and `--stage 8 --bench --create` to the checker. For default Stage 8A, run the test and build helpers without a variant flag and pass `--stage 8 --create` to the checker. Source and flags must match the intended variant. Earlier stage notes are historical records and may require local snapshots absent from the public repository. Do not flash a raw `multipass_tt.hex`. It contains startup-region data. This is a build and audit procedure only.
 
 ## Optional Mac key helper
 
@@ -63,7 +64,7 @@ git -C build/upstream/libdjlink checkout --detach 58e42ea9614d3f7ec5de7352e11d25
 bash tools/build-key-probe.sh build/upstream/libdjlink
 ```
 
-The build creates a locally modified socket layer under `build/key/` and compiles two programs. Both communicate with the DJ network when run, including the query mode. Read the [Stage 7 notes](stage-7-key.md) first. The helper was tried on an isolated XDJ-XZ setup with spare player numbers. It is unnecessary for the beat clock.
+The build creates a locally modified socket layer under `build/key/` and compiles two programs. Both communicate with the DJ network when run, including the query mode. Read the [Stage 7 notes](stage-7-key.md) first. The helper was tried on an isolated XDJ-XZ setup with spare player numbers. Manual beat following works independently. For Auto Master, transport and key display, run one instance of `build/key/key-bridge --monitor enN` on the verified isolated wired interface. Replace `enN` with the interface connected to LINK (EXTENSION) and put Teletype on the spare CH4 LINK port. Leave player numbers 3 and 4 free. Quit rekordbox before starting the relay. See [the relay guide](pro-dj-link.md#auto-master).
 
 ## Isolated bench tools
 

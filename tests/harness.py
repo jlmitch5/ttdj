@@ -1,4 +1,5 @@
-"""Rebuild and check I1 offline. Requires Playwright Chromium and the harness toolchain."""
+"""Rebuild and check both firmwares with offline Playwright Chromium."""
+import argparse
 import csv
 from itertools import zip_longest
 from pathlib import Path
@@ -6,6 +7,7 @@ import subprocess
 import sys
 
 from playwright.sync_api import sync_playwright
+from monitor_browser import check_monitor
 
 repo = Path(__file__).resolve().parents[1]
 root = repo / "build/harness"
@@ -58,6 +60,7 @@ TRACE = """([player, draw]) => {
     let now = 0, previous = 0;
     function observe() {
         const pins = sim.pins();
+        sim.edge_clear(); // the independent oracle samples pins, not the browser's trace
         if (pins === previous) return;
         edges.push(pins ? [now, pins, sim.position(), sim.bpm100()] : [now, 0]);
         previous = pins;
@@ -178,16 +181,27 @@ def check_state(page):
     print("PASS changing OLED, metadata, key expiry, same-deck turns, deck isolation and seek vs step")
 
 
-subprocess.run([sys.executable, "-B", repo / "tools/harness/build.py"], check=True)
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--tree", type=Path, help="use the pinned libavr32 inputs from this prepared tree")
+parser.add_argument("--out", type=Path, default=repo / "build/deck-monitor", help="save browser evidence here")
+args = parser.parse_args()
+subprocess.run([sys.executable, "-B", repo / "tools/harness/build.py",
+                *(["--tree", args.tree] if args.tree else [])], check=True)
 takes = references()
 with sync_playwright() as p:
     browser = p.chromium.launch()
     page = browser.new_page(offline=True, viewport={"width": 1340, "height": 840})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
+    external = []
+    page.on("request", lambda r: external.append(r.url) if r.url.startswith(("http:", "https:")) else None)
     page.goto((root / "TeletypeDJ.html").as_uri())
     js = page.evaluate
     assert js("WebAssembly.Module.imports(firmware)") == []
+    assert js("WebAssembly.Module.imports(monitorFirmware)") == []
+    check_monitor(page, args.out)
+    page.select_option("#mode", "i1")
+    page.select_option("#take", "dual")
     check_controls(page)
     check_state(page)
     if "dual" in takes:
@@ -217,5 +231,6 @@ with sync_playwright() as p:
     page.click("#play")
     assert js("!playing")
     assert not errors, errors
+    assert not external, external
     print("PASS browser replay counts, play and pause")
     browser.close()

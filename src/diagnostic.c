@@ -16,10 +16,16 @@
 
 static counters counts;
 static softTimer_t pulse_timer;
+#ifndef TTDJ_DECK_MONITOR
 static uint8_t pixels[128 * 8];
 static region row = { .w=128, .h=8, .len=sizeof pixels, .data=pixels };
+#endif
+#ifdef TTDJ_DECK_MONITOR
+#include "monitor.h"
+#else
 static char text[22];
 static unsigned pos;
+#endif
 
 uint32_t clock_ms(void) { return (uint32_t)get_ticks(); }
 
@@ -31,6 +37,7 @@ void set_triggers(int quarter, int downbeat)
     else gpio_set_pin_low(_hardware_gate_output_pins[1]);
 }
 
+#ifndef TTDJ_DECK_MONITOR
 // Avoid libc formatting / heap use alongside interrupt-driven USB malloc.
 static void label(const char *s)
 {
@@ -227,6 +234,8 @@ static void refresh(unsigned tick)
     draw(7);
 }
 
+#endif
+
 int main(void)
 {
     sysclk_init();
@@ -237,21 +246,46 @@ int main(void)
     init_dacs(); // reset_dacs writes zero to all four daisy-chained channels
     init_adc();
     irq_initialize_vectors();
-    // Only the board's millisecond timer, no front/trigger event handlers.
+    // The front switch is polled in the foreground. No GPIO interrupts.
     INTC_register_interrupt(&irq_tc, APP_TC_IRQ, APP_TC_IRQ_PRIORITY);
+#ifdef TTDJ_DECK_MONITOR
+    timer_add(&pulse_timer, 1, monitor_tick, NULL);
+#else
     timer_add(&pulse_timer, 1, pulse_tick, NULL);
+#endif
     init_tc();
     cpu_irq_enable();
     init_oled();
     uint16_t values[4];
     adc_convert(&values);
+#ifdef TTDJ_DECK_MONITOR
+    monitor_select(values[_hardware_knob_ids[0]]);
+    uint32_t previous = (clock_ms() - 100) & MON_TIME_MASK;
+#else
     select_run(&counts, values[_hardware_knob_ids[0]]);
     refresh(0);
+    uint32_t previous = 0;
+#endif
     init_usb_host();
 
-    uint32_t previous = 0;
     for (;;) {
         uint32_t now = get_ticks();
+#ifdef TTDJ_DECK_MONITOR
+        ecm_poll(&counts);
+        now = clock_ms();
+        bool press = monitor_front_edge(!gpio_get_pin_value(NMI), now);
+        if (press || mon_age(now, previous) >= 100) {
+            previous = now;
+            adc_convert(&values);
+            monitor_select(values[_hardware_knob_ids[0]]);
+            if (press) monitor_toggle_mt(now);
+            monitor_service(now);
+            mon_snapshot snapshot;
+            monitor_snapshot(&snapshot, now);
+            monitor_render(&snapshot);
+        }
+        monitor_oled_step();
+#else
         if (now - previous >= 100) {
             previous = now;
             // The pinned board timer wraps at 2^31 milliseconds.
@@ -267,6 +301,7 @@ int main(void)
 #endif
 #ifdef TTDJ_OLED_SLICE
         oled_step();
+#endif
 #endif
     }
 }

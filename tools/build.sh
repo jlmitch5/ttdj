@@ -8,11 +8,13 @@ case ${2:-} in
     --bench-report) cflags="-DTTDJ_STAGE8B -DTTDJ_DEFER_IN -DTTDJ_REPORT" ;;
     --bench-hold) cflags="-DTTDJ_STAGE8B -DTTDJ_DEFER_IN -DTTDJ_REPORT -DTTDJ_OLED_HOLD" ;;
     --bench-slice) cflags="-DTTDJ_STAGE8B -DTTDJ_DEFER_IN -DTTDJ_REPORT -DTTDJ_OLED_SLICE" ;;
-    *) echo "Usage: $0 TREE [--bench|--bench-gap|--bench-report|--bench-hold|--bench-slice]" >&2; exit 1 ;;
+    --deck-monitor) cflags="-DTTDJ_DECK_MONITOR" ;;
+    *) echo "Usage: $0 TREE [--bench|--bench-gap|--bench-report|--bench-hold|--bench-slice|--deck-monitor]" >&2; exit 1 ;;
 esac
 image=docker.io/dewb/monome-build@sha256:1bbc89de652d246e349bf9700e1733ffa600a8f385807f59df9fb68d2b506e63
 machine=ttdj-builder
-if [[ $(podman machine inspect "$machine" --format '{{.State}}') == stopped ]]; then
+state=$(podman machine inspect "$machine" --format '{{.State}}')
+if [[ $state == stopped ]]; then
     podman machine start "$machine"
     trap 'podman machine stop "$machine"' EXIT
 fi

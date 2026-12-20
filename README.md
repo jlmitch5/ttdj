@@ -1,31 +1,36 @@
 # ttdj · A DJ clock for monome Teletype
 
-Turn a [monome Teletype](https://monome.org/docs/teletype/) into a Eurorack clock that follows a Pioneer DJ deck. Plug a compatible USB Ethernet adapter into Teletype, connect it to PRO DJ LINK, and turn the knob to pick a player. **TR1 pulses on every accepted beat. TR2 pulses on beat one.** The clock works without a laptop.
+**[Play the two-deck simulator](https://jlmitch5.github.io/ttdj/)** · [Harness guide](docs/harness.md) · [Build from source](docs/getting-started.md)
+
+Turn a [monome Teletype](https://monome.org/docs/teletype/) into a Eurorack clock that follows either deck of a Pioneer XDJ-XZ. Deck Monitor keeps the rack running across missed beats and corrects phase gradually when the signal returns. **TR1 pulses every quarter note. TR2 marks beat one.**
+
+Use the knob to select **P1**, **Auto Master** or **P2**. Manual beat following works without a computer. Auto Master, transport and analyzed keys use the [Mac relay](docs/pro-dj-link.md#auto-master). Tap the front button to match the selected deck’s Master Tempo light.
 
 > **Built agentically with OpenAI Codex.** The project owner directed the work, operated the rack and decks, and reported physical observations. Codex researched the protocols, wrote code and documentation, ran tests, assisted with firmware builds and bench procedures, and analyzed recordings. The same agent reviewed the code for this publication. Independent review is welcome, especially before flashing hardware.
 
-![Horizontal browser simulation of Teletype showing player two, its tempo and both trigger lamps lit](docs/images/teletype-harness.png)
+![Deck Monitor showing P1 and P2 side by side with P2 selected and Master Tempo off](docs/images/teletype-harness.png)
 
 **Experimental replacement firmware for Teletype.** This takes the place of the stock script editor and interpreter. The rack makes the sound. The long-term goal is to play two parts alongside a DJ set, with percussion and melody on separate mixer channels. Today the outputs provide timing. The two voices and pitch CV are still on the [roadmap](docs/roadmap.md).
 
 ## Try it without a rack
 
-Start with the [offline setup](docs/getting-started.md). The browser harness runs the C beat decoder, trigger timer, player selector and OLED renderer in WebAssembly. It includes [1,050 beat packets](tests/fixtures/replay.csv) from six XDJ-XZ takes, plus two synthetic bars. No deck, audio interface or VCV Rack installation is required.
+Open the [GitHub Pages harness](https://jlmitch5.github.io/ttdj/) in a browser. Choose **Download offline HTML** in the footer for a self-contained copy. The page runs the C clock, decoder and OLED renderer in WebAssembly with simulated hardware. It includes [1,050 recorded beat packets](tests/fixtures/replay.csv) and synthetic test scenarios.
 
-1. Press **Play** in **Two decks**, then switch between P1 and P2. Both decks are playing at the opening cue.
-2. Choose **4-beat loop** and step through packets 12 and 13. The XZ sent beat one twice, about 3 ms apart. Only the first fires the gates.
-3. Try **Pause & resume**. The screen holds the last tempo while the clock goes quiet.
+1. In **Both decks playing**, tap **MT** beside the USB port. At +5.10%, P2 changes from Bm to Cm −14c. Press **Play** to see the pitch reference glide.
+2. Choose **Auto Master handoff**. Watch the rack follow P1 → P2 → P1 through conflicting master reports and signal loss.
+3. Try **P2 beats lost** in Deck Monitor, then switch to **I1** at the same time. Compare the trigger lanes during the four-second gap.
 
-The [harness guide](docs/harness.md) covers the controls and tests. The [decoder](src/frame.c), [pulse generator](src/pulse.c), [USB Ethernet implementation](src/ecm.c) and [host simulations](tests/host.c) are useful starting points for other embedded instruments.
+The [harness guide](docs/harness.md) explains the controls, hover help and regression scenarios. Start with the [clock](src/clock.c), [deck state](src/decks.c), [OLED](src/monitor.c) and [browser tests](tests/monitor_browser.py) to explore the implementation.
 
 ## What works on hardware
 
 | Function | Evidence and limits |
 | --- | --- |
-| Beat clock | [Both built-in decks of an XDJ-XZ](docs/bench-log.md#2026-12-18--xdj-xz-live-deck-check-passed) followed play, pause and tempo changes. The firmware listens for 96-byte PRO DJ LINK beat broadcasts on UDP 50001. It accepts player numbers 1–6. Only P1 and P2 were tested with decks. |
-| Trigger outputs | TR1 marks each beat. TR2 joins it on beat 1. Each pulse lasts ten nominal millisecond ticks, with a shared 50-tick guard against duplicates. Missing packets leave gaps. TR3, TR4 and CV1–4 stay at zero. |
-| Bidirectional Ethernet | The Teletype USB host receives **and transmits raw Ethernet frames** through CDC-ECM. A [physical round trip](docs/bench-log.md#stage-8b--mac-captured-the-first-teletype-ethernet-request) and a [follow-up diagnostic report](docs/stage-8b-bench.md) succeeded on an isolated cable to a Mac. Details below. |
-| Track key | An [optional macOS helper](docs/stage-7-key.md) retrieved B minor for deck 2 from deck 1’s USB media. Teletype displayed `10A Bm`. With Master Tempo unknown, the pitch-adjusted value is conditional. Standalone metadata lookup remains open. |
+| Two-deck clock | The owner tested both XDJ-XZ decks, signal interruption and sustained playback. Deck Monitor listens for classic beat broadcasts on UDP 50001 and maintains its own oscillator. |
+| Trigger outputs | TR1 and TR2 use ten nominal millisecond ticks per pulse. The clock continues through missing packets and pauses on the stock XZ relay. TR3, TR4 and CV1–4 stay at zero. |
+| Deck display | The Mac relay supplies beat master, transport and analyzed keys for tracks on the XZ’s USB media. The two OLED columns track separate decks. |
+| Master Tempo | [The owner tested the front button](docs/bench-log.md#deck-monitor-and-local-master-tempo). A star marks a local setting. Both start on. Match them to the XZ lights manually. In Auto a press targets the current master and is ignored when ownership is unclear. |
+| Bidirectional Ethernet | A separate [I1 bench build](docs/stage-8b-bench.md) exchanged raw Ethernet frames on an isolated cable. Deck Monitor is receive-only. |
 
 ### The adapter that worked
 
@@ -39,6 +44,8 @@ XDJ-XZ LINK (EXTENSION) ── Ethernet ── RTL8153 USB-A ── Teletype
                                                          └── TR2 → downbeat
 ```
 
+For the relay setup, connect the Mac to the XZ’s LINK (EXTENSION) port and Teletype’s adapter to the spare LINK CH4 port. See [Mac setup](docs/getting-started.md#optional-mac-key-helper).
+
 ### What bidirectional means here
 
 The default **Stage 8A** build starts with broadcast reception and leaves transmission disabled. The **Stage 8B I1** bench build starts passive and recognizes a specific addressed test offer. On the isolated link the Mac sent a 60-byte offer, Teletype sent a 64-byte request, and the Mac returned a 65-byte reply. A separate poll can retrieve a 64-byte report. The test uses experimental EtherType `0x88b5`. The [source patch](patches/teletype.patch) and [protocol notes](docs/stage-8b-bench.md) cover the USB transfer and scheduling work that made this possible.
@@ -46,6 +53,8 @@ The default **Stage 8A** build starts with broadcast reception and leaves transm
 The separate Mac helper handles player presence and track queries. Teletype does not yet join as a PRO DJ LINK player, run a general TCP/IP stack or query a deck’s database directly. Repeated transmit traffic and timeouts under load still need hardware testing. Keep the bench protocol on an isolated link.
 
 ### How close is the clock?
+
+In the 120 BPM simulator test with four seconds of missing beats, Deck Monitor produced 25 beats and 7 downbeats. I1 produced 17 and 5. Over five minutes at 127 BPM the simulated Deck Monitor clock stayed within 1 ms of the ideal grid. Physical timing still needs measurement on this build.
 
 At 120 and 127 BPM the [I1 hardware recordings](docs/bench-log.md#stage-8b--i1-trigger-timing) captured every expected beat and downbeat in four 32-bar takes, two passive and two with one exchange each. In a [separate deck 2 comparison](docs/bench-log.md#stage-8b--deck-2-audio-alignment), the electrical TR1 edge led the XZ audio click by a median **15.66 ms at 120 BPM** and **13.75 ms at 127 BPM**. The lead varied, especially at 127 BPM. A sound module’s attack adds its own delay.
 

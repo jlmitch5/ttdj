@@ -82,4 +82,8 @@ int pulse_start(uint8_t position);
 void pulse_tick(void *unused);
 uint8_t match_frame(const uint8_t *frame, unsigned size, uint8_t id);
 int decode_beat(const uint8_t *frame, unsigned size, dj_beat *out);
+#ifdef TTDJ_DECK_MONITOR
+int decode_monitor_beat(const uint8_t *frame, unsigned size, dj_beat *out,
+                        uint16_t *base_out, uint32_t *speed_out);
+#endif
 #endif

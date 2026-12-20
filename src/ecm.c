@@ -1,6 +1,10 @@
 #include "conf_usb_host.h"
 #include "diagnostic.h"
 #include <string.h>
+#ifdef TTDJ_DECK_MONITOR
+#include "monitor.h"
+static volatile uint32_t completed_at;
+#endif
 
 // One directly attached device. ASF runs enumeration and completion in IRQ
 // context. Only the foreground consumes packet[] and owns the frame buffer.
@@ -8,6 +12,10 @@ static volatile usb_display display = { .step="WAIT", .error="-", .speed="--" };
 static uint8_t address;
 static volatile bool active, busy, ready;
 static volatile unsigned generation;
+#ifdef TTDJ_DECK_MONITOR
+// Called with interrupts locked at oscillator publication.
+bool ecm_monitor_current(unsigned session) { return ready && session == generation; }
+#endif
 static volatile unsigned received;
 static uint8_t packet[64] __attribute__((aligned(4)));
 static uint32_t next_token, rx_token;
@@ -357,6 +365,9 @@ static void complete(usb_add_t add, usb_ep_t ep, uhd_trans_status_t status,
         fail("RX", status);
         return;
     }
+#ifdef TTDJ_DECK_MONITOR
+    completed_at = clock_ms();
+#endif
     received = bytes;
 }
 
@@ -368,6 +379,10 @@ void ecm_poll(counters *counts)
     uint8_t chunk[sizeof packet];
     unsigned n = 0, mps;
     irqflags_t flags = cpu_irq_save();
+#ifdef TTDJ_DECK_MONITOR
+    uint32_t at = completed_at;
+    bool link_ready = ready;
+#endif
     if (session != generation) {
         session = generation;
         counts->key_valid = 0;
@@ -377,6 +392,9 @@ void ecm_poll(counters *counts)
     if (!ready) counts->key_valid = 0;
     if (!ready || busy) {
         cpu_irq_restore(flags);
+#ifdef TTDJ_DECK_MONITOR
+        monitor_link(session, link_ready);
+#endif
         return;
     }
     mps = display.packet;
@@ -445,10 +463,16 @@ void ecm_poll(counters *counts)
         used = 0;
         dropping = false;
         cpu_irq_restore(flags);
+#ifdef TTDJ_DECK_MONITOR
+        monitor_link(session, false);
+#endif
         return;
     }
     display.step = "RX";
     cpu_irq_restore(flags);
+#ifdef TTDJ_DECK_MONITOR
+    monitor_link(session, link_ready);
+#endif
 
     if (!n && !used && !dropping) return;
     if (used + n > sizeof frame) dropping = true;
@@ -470,6 +494,25 @@ void ecm_poll(counters *counts)
             return;
         }
 #endif
+#ifdef TTDJ_DECK_MONITOR
+        dj_beat beat = {0};
+        uint16_t base;
+        uint32_t speed;
+        bool decoded = decode_monitor_beat(frame, used, &beat, &base, &speed);
+        mon_master master;
+        bool relayed = !decoded && decode_master_frame(frame, used, &master);
+        mon_deck_report deck;
+        bool status = !decoded && !relayed && decode_deck_frame(frame, used, &deck);
+        flags = cpu_irq_save();
+        bool current = ready && session == generation;
+        unsigned current_session = generation;
+        cpu_irq_restore(flags);
+        if (!current) monitor_link(current_session, false);
+        else if (decoded) monitor_observe(&beat, base, speed, at);
+        else if (relayed) monitor_relay_master(&master, at);
+        else if (status) monitor_relay_deck(&deck, at);
+        else monitor_invalid(beat.player);
+#else
         uint8_t seq = match_frame(frame, used, counts->id);
         if (seq) {
             ++counts->matches;
@@ -495,6 +538,7 @@ void ecm_poll(counters *counts)
             }
             cpu_irq_restore(flags);
         }
+#endif
     }
     used = 0;
     dropping = false;
