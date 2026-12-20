@@ -31,7 +31,7 @@ The [listener](../tools/beat-arrivals.py) recorded 96-byte UDP beat payloads fro
 
 - `event` gives time order within a take. `read_order` points back to the original CSV row number in the `beat` column. `position` runs from 1 to 4, `bpm100` is effective BPM in hundredths and `payload_hex` holds the original UDP payload.
 - The raw CSVs retain the kernel receive timestamp (`kernel_us`) and the monotonic application read time (`read_ns`). Compare elapsed times within each clock. The steady take spans 300.030 s and 299.999 s respectively. Announced delays total 300.001 s. These differences do not establish deck drift.
-- `replay.py` wrapped the saved payloads in synthetic headers. The host build of [the firmware decoder](../src/frame.c) matched player, position and BPM on **1,050 of 1,050** events. See `decoder-check.txt`. The [harness tests](harness.md#check-for-regressions) have since checked 2,086 simulated gate changes with OLED refresh enabled and disabled.
+- `replay.py` wrapped the saved payloads in synthetic headers. The host build of [the firmware decoder](../src/frame.c) matched player, position and BPM on **1,050 of 1,050** events. See `decoder-check.txt`. The [harness tests](harness.md#what-the-checks-establish) have since checked 2,086 simulated gate changes with OLED refresh enabled and disabled.
 
 The ZIP contains the six CSVs with logs and summaries, the combined replay, chart, analysis scripts, decoder sources and checksums. Its `README.md` explains how to regenerate the replay in a fresh directory. To verify the bundle offline from the repository root, run
 

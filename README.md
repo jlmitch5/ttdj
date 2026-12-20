@@ -1,6 +1,6 @@
 # ttdj · A DJ clock for monome Teletype
 
-**[Play the two-deck simulator](https://jlmitch5.github.io/ttdj/)** · [Harness guide](docs/harness.md) · [Build from source](docs/getting-started.md)
+**[Play the two-deck simulator](https://jlmitch5.github.io/ttdj/)** · [Documentation index](docs/README.md) · [Harness guide](docs/harness.md) · [Build from source](docs/getting-started.md)
 
 Turn a [monome Teletype](https://monome.org/docs/teletype/) into a Eurorack clock that follows either deck of a Pioneer XDJ-XZ. Deck Monitor keeps the rack running across missed beats and corrects phase gradually when the signal returns. **TR1 pulses every quarter note. TR2 marks beat one.**
 
@@ -64,11 +64,14 @@ Start offline. The raw build includes startup records, and a flash operation can
 
 ## Project guide
 
+Start with the [documentation index](docs/README.md). [Project instructions](AGENTS.md) describe the source map, verification commands, bench rules and planning policy.
+
 - [Getting started](docs/getting-started.md) covers the pinned source tree, local tests, browser build and separate Mac tools.
 - [Code review](docs/review.md) records corrections, test coverage and open issues. [Clock reliability](docs/clock-reliability.md) explains what to measure next.
 - [Bench log](docs/bench-log.md) and [test data](docs/test-data.md) separate physical measurements, simulations and private build artifacts.
 - [Protocol notes](docs/pro-dj-link.md), [Multipass notes](docs/multipass.md) and [standalone lookup design](docs/bidirectional-ethernet.md) explain the implementation choices.
 - [Original musical patch](docs/patch.md) and [roadmap](docs/roadmap.md) describe where this could go.
+- [Planning history](plans/README.md) preserves dated proposals and records the active work plan.
 
 Reports from other adapters are particularly useful. Please include the product, VID:PID, device release, full-speed descriptors if known, firmware variant and observed behavior. Remove MAC addresses, serial numbers, network captures and private media details from reports.
 

@@ -1,0 +1,48 @@
+# TeletypeDJ project instructions
+
+[Repository front door](README.md) · [Documentation index](docs/README.md) · [Planning index](plans/README.md)
+
+## Source map
+
+- `src/frame.c` — Ethernet/IPv4/UDP validation and classic beat parsing.
+- `src/ecm.c` — USB CDC-ECM setup, receive sessions, broadcast filtering and power-fault state.
+- `src/decks.c` — per-deck observations, freshness, transport, Auto Master selection and key state.
+- `src/clock.c` — selected-deck oscillator, phase lock/hold/slew and TR1/TR2 scheduling.
+- `src/monitor.c` — Deck Monitor OLED model and rendering.
+- `src/diagnostic.c` — firmware main loop, foreground service and pin/output behavior.
+- `src/key.c` — local Master Tempo and pitch/key calculations.
+- `src/pulse.c` — legacy I1 pulse path kept as an offline comparison.
+- `tests/` — native C tests, browser tests and reusable fixtures. `tests/fixtures/monitor.json` plus `tools/harness/scenarios.py` define synthetic scenarios.
+- `tools/` — source export, native tests, AVR32 build/audit, browser build, Mac relay and bench helpers.
+- `docs/` — durable operating, evidence and historical guides. Start with [the documentation index](docs/README.md).
+- `plans/` — dated planning history and the current plan. Do not treat older plans as current behavior.
+- `build/` — ignored local exports, images, captures and per-run evidence. Do not commit or package it wholesale.
+
+## Commands
+
+Use a fresh pinned export; do not edit or reuse a stale export.
+
+```sh
+tree=$(bash tools/prepare.sh build/upstream/multipass "$PWD/build")
+bash tools/test.sh "$tree" --deck-monitor
+python3 -B tools/harness/build.py --tree "$tree"
+python3 -B tests/harness.py --tree "$tree"
+```
+
+For an AVR32 application image, use the fresh-export, test, build and audit sequence in [Getting started](docs/getting-started.md#firmware-builds). Pass the same variant flags to test, build and image-check commands. Record the revision, flags, uncommitted diff, hashes and test summaries together.
+
+## Firmware and bench rules
+
+- Get explicit authorization for hardware writes, flashing and live network operations. Guide one physical action at a time and wait for the observation.
+- Verify the installed image before assigning a measurement to it. Confirm the screen, build identifier and image evidence. Historical I1/Stage 8B timing is not Deck Monitor timing.
+- Verify stock backups and the recovery path before an authorized flash. Preserve the bootloader. Never flash raw `multipass_tt.hex`; it contains startup-region records. Use only the audited application image for the intended revision.
+- Keep Deck Monitor receive-only and startup outputs low. Do not enable runtime flash writes, raw-frame senders or extra network traffic as part of a routine test.
+- Use the tested full-speed CDC-ECM RTL8153 adapter. For direct beats, connect XDJ-XZ LINK (EXTENSION) to the adapter and Teletype. For the Mac relay, put the Mac on LINK (EXTENSION) and Teletype on spare CH4 LINK, verify the isolated wired interface, leave player numbers 3 and 4 free, quit rekordbox, and run one `key-bridge --monitor` instance.
+- Append dated observations to [the bench log](docs/bench-log.md), then add a short pointer to [the evidence index](docs/test-data.md). Do not commit private captures, MAC addresses, generated frames or raw bench logs.
+
+## Documentation and plans
+
+- Keep current setup and operation in [Getting started](docs/getting-started.md), harness controls in [the harness guide](docs/harness.md), relay fields and wiring in [PRO DJ LINK](docs/pro-dj-link.md), open work in [the roadmap](docs/roadmap.md), and measurement evidence in [the test-data index](docs/test-data.md) and [bench log](docs/bench-log.md).
+- Reuse those homes. A new durable guide needs a distinct purpose and an entry in [the documentation index](docs/README.md) in the same change.
+- Save all TeletypeDJ plans directly in `plans/<YYYYMMDD-HHMMSS>-<descriptive-name>.md`. Update [the planning index](plans/README.md) when creating or superseding a plan. Keep one canonical repository copy; update the existing plan for revisions to the same work.
+- Pushes to `main` can publish Pages. Do not push, deploy or publish without explicit authorization.
