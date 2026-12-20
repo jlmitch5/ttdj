@@ -10,7 +10,9 @@ header,footer,.buttons,.transport,.help,.buttons button,.readout,.tracks{display
 header{gap:12px;margin:0 0 19px}
 h1{font-size:27px;letter-spacing:-1.25px;margin:0}
 .subtitle{border-left:1px solid #c2c2bb;padding:2px 0 2px 14px;color:#62635e;font-size:17px;letter-spacing:-.35px}
-.help{margin-left:auto;font-size:14px;font-weight:500;gap:7px;padding:8px 0 8px 8px}
+.help{font-size:14px;font-weight:500;gap:7px;padding:8px 0 8px 8px}
+.docs,.docs[hidden]+.help{margin-left:auto}
+.docs svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .help span{border:1.5px solid;border-radius:50%;width:17px;line-height:14px;font-size:12px;font-weight:600}
 .help:hover,#key:hover:enabled{color:var(--accent)}
 /* A horizontal faceplate. Keep harness-only shortcuts below the mounting screws. */

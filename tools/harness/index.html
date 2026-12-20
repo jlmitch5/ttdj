@@ -11,6 +11,7 @@
   <header>
     <svg class="mark" width="34" height="34" viewBox="0 0 38 38" aria-hidden="true"><rect width="38" height="38" rx="5" fill="#2b2c2b"/><path fill="none" stroke="#fff791" stroke-width="3" d="M5 24h7V12h7v12h7V12h7"/></svg>
     <h1>TeletypeDJ</h1><span class="subtitle">Offline harness</span>
+    <a class="help docs" id="docsLink" href="./docs/" title="Documentation" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h9l5 5v11H5z"/><path d="M14 4v5h5"/><path d="M8 12h8M8 16h5"/></svg> Docs</a>
     <button class="help" id="help"><span>?</span> How to use</button>
   </header>
   <section class="module" aria-label="Virtual Teletype">
@@ -111,6 +112,7 @@
 <script>/*SCRIPT*/
 /*INSPECTOR*/
 $("download").hidden = location.protocol === "file:";
+$("docsLink").hidden = $("download").hidden;
 startHarness();
 </script>
 </body>

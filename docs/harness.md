@@ -71,4 +71,16 @@ The Auto Master take sends the same private master status broadcasts accepted by
 
 [Open the live harness](https://jlmitch5.github.io/ttdj/). The footer offers an offline HTML download and a ZIP of the sources and licenses. Extract the ZIP and run `python3 -B tools/harness/build.py` with clang and wasm-ld installed to rebuild without a board checkout.
 
-The [Pages workflow](../.github/workflows/pages.yml) runs on pushes to main or manual dispatch. It fetches the pinned libavr32 font files, builds both browser modules, runs the offline Chromium tests and uploads only the tested HTML as `index.html`. The WebAssembly build uses a simulated USB interface. Native and AVR32 builds retain the board SDK.
+The [Pages workflow](../.github/workflows/pages.yml) runs on pushes to main or manual dispatch. It fetches the pinned libavr32 font files, builds both browser modules and runs the offline Chromium tests. It publishes the tested HTML as `index.html` and selected guides under `docs/`. The WebAssembly build uses a simulated USB interface. Native and AVR32 builds retain the board SDK.
+
+To preview the project subpath after building the harness, install `markdown==3.9` in your Python environment and run
+
+```sh
+mkdir -p build/preview/ttdj
+cp build/harness/TeletypeDJ.html build/preview/ttdj/index.html
+python3 -B tools/build-pages-docs.py --output build/preview/ttdj
+python3 -B tools/check-docs.py --site build/preview/ttdj
+python3 -m http.server --bind 127.0.0.1 --directory build/preview 8000
+```
+
+Open [the local preview](http://127.0.0.1:8000/ttdj/) and use **Docs** in the harness header.
