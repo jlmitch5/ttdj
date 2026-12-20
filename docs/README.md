@@ -4,6 +4,8 @@
 
 This index is the front door for durable documentation. Routine operation appears first. Evidence and design background follow. Historical records preserve dated proposals and installed-image statements; they are not the current firmware unless explicitly labeled current.
 
+**Firmware:** [Download the latest Deck Monitor ZIP](https://github.com/jlmitch5/ttdj/releases/latest/download/ttdj-deck-monitor.zip) · [HEX only](https://github.com/jlmitch5/ttdj/releases/latest/download/ttdj-deck-monitor.hex) · [Releases](https://github.com/jlmitch5/ttdj/releases). The initial release is **v0.1**; these links point to the latest published release. Flashing erases application data, scenes and calibration; make a verified backup first.
+
 ## Routine context
 
 | Guide | Status | Read this when… |

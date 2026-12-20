@@ -1,6 +1,6 @@
 # ttdj · A DJ clock for monome Teletype
 
-**[Play the two-deck simulator](https://jlmitch5.github.io/ttdj/)** · [Documentation index](docs/README.md) · [Harness guide](docs/harness.md) · [Build from source](docs/getting-started.md)
+**[Play the two-deck simulator](https://jlmitch5.github.io/ttdj/)** · [Download Deck Monitor firmware](https://github.com/jlmitch5/ttdj/releases/latest/download/ttdj-deck-monitor.zip) · [Documentation index](docs/README.md) · [Harness guide](docs/harness.md) · [Build from source](docs/getting-started.md)
 
 Turn a [monome Teletype](https://monome.org/docs/teletype/) into a Eurorack clock that follows either deck of a Pioneer XDJ-XZ. Deck Monitor keeps the rack running across missed beats and corrects phase gradually when the signal returns. **TR1 pulses every quarter note. TR2 marks beat one.**
 
@@ -60,7 +60,7 @@ At 120 and 127 BPM the [I1 hardware recordings](docs/bench-log.md#stage-8b--i1-t
 
 ## Before connecting hardware
 
-Start offline. The raw build includes startup records, and a flash operation can erase scenes, calibration and settings. Preserve the bootloader and make verified backups. The [bench log](docs/bench-log.md) records a specific device’s history. Recovery from those backups has not been tested. An intermittent `ERR VBUS 1` at startup remains unexplained. Stop on that indication with the adapter disconnected. No flashable binary is distributed here.
+Start offline. The raw build includes startup records, and a flash operation can erase scenes, calibration and settings. Preserve the bootloader and make verified backups. The [bench log](docs/bench-log.md) records a specific device’s history. Recovery from those backups has not been tested. An intermittent `ERR VBUS 1` at startup remains unexplained. Stop on that indication with the adapter disconnected. GitHub Releases distributes the audited application-only image; read the release warnings before flashing.
 
 ## Project guide
 

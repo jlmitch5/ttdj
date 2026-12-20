@@ -1,0 +1,81 @@
+name: Publish Deck Monitor firmware
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      IMAGE: docker.io/dewb/monome-build@sha256:1bbc89de652d246e349bf9700e1733ffa600a8f385807f59df9fb68d2b506e63
+      VERSION: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Fetch pinned Multipass
+        uses: actions/checkout@v6
+        with:
+          repository: scanner-darkly/multipass
+          ref: 6616e9d1fe5c523958625b69e1f32a3f6c46466c
+          path: build/upstream/multipass
+          persist-credentials: false
+      - name: Fetch pinned libavr32
+        uses: actions/checkout@v6
+        with:
+          repository: monome/libavr32
+          ref: 591194c40232d16407e149a19cf38ef0db7ccb76
+          path: build/upstream/multipass/monome_euro/libavr32
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@v3
+      - name: Prepare and test the fresh export
+        run: |
+          set -euo pipefail
+          mkdir -p build/release
+          tree=$(bash tools/prepare.sh build/upstream/multipass build/release)
+          echo "TREE=$tree" >> "$GITHUB_ENV"
+          bash tools/test.sh "$tree" --deck-monitor
+      - name: Build with the pinned AVR32 image
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/arm64 "$IMAGE"
+          docker run --rm --pull=never --network=none --platform linux/arm64 \
+            --security-opt label=disable --volume "$PWD:/src" --workdir /src "$IMAGE" '
+            set -eu
+            avr32-gcc --version
+            make -B -C "$1/multipass/monome_euro/teletype" V=1 "CFLAGS=-DTTDJ_DECK_MONITOR"
+            cd "$1/multipass/monome_euro/teletype"
+            avr32-size -A multipass_tt.elf > multipass_tt.size.txt
+            avr32-readelf -h -lW multipass_tt.elf > multipass_tt.elf.txt
+            avr32-objdump -h multipass_tt.elf > multipass_tt.sections.txt
+            avr32-nm -n multipass_tt.elf > multipass_tt.sym
+            avr32-objdump -d -z --start-address=0x80002000 --stop-address=0x800020c0 multipass_tt.elf > boot.txt
+            avr32-objdump -d --start-address=0x80000000 --stop-address=0x80000010 multipass_tt.elf >> boot.txt
+          ' sh "$TREE"
+      - name: Audit and package the application image
+        run: |
+          set -euo pipefail
+          board="$TREE/multipass/monome_euro/teletype"
+          python3 -B tools/check-stage2.py "$board" --deck-monitor --create
+          python3 -B tools/package_release.py \
+            --hex "$board/ttdj-deck-monitor-app.hex" \
+            --output build/release-package \
+            --version "$VERSION" \
+            --revision "$(git rev-parse HEAD)"
+          sha256sum \
+            build/release-package/ttdj-deck-monitor.hex \
+            build/release-package/ttdj-deck-monitor.zip
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$VERSION" \
+            build/release-package/ttdj-deck-monitor.hex \
+            build/release-package/ttdj-deck-monitor.zip \
+            --title "TeletypeDJ Deck Monitor $VERSION" \
+            --notes-file build/release-package/release-notes.md

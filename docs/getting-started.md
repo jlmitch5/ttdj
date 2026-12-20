@@ -42,6 +42,12 @@ The native commands cover the Deck Monitor oscillator and simulated passive ECM,
 
 For a quick look at synthetic inputs without any dependencies beyond Python, try `python3 -B tools/send.py --beats`. With no `--send` flag it prints a preview and opens no socket.
 
+## Download the firmware
+
+The initial release is **v0.1**; use [the latest ZIP](https://github.com/jlmitch5/ttdj/releases/latest/download/ttdj-deck-monitor.zip) for the packaged HEX and `flash.sh`, or download [the HEX directly](https://github.com/jlmitch5/ttdj/releases/latest/download/ttdj-deck-monitor.hex). See [the releases page](https://github.com/jlmitch5/ttdj/releases) for release notes and checksums.
+
+Flashing erases the existing application and settings, including scenes and calibration. Make and verify a full backup first. The ZIP’s script prompts before running `dfu-programmer` with the application-only image. Recovery from a stock backup has not been tested.
+
 ## Firmware builds
 
 For AVR32 cross-compilation, follow the [Stage 1 VM and compiler setup](stage-1-build.md) and use its VM-shared `stage_root` directory as the export destination. The helper expects the dedicated Podman connection `ttdj-builder` and the cached builder image pinned by digest. Use a separate fresh export for each firmware variant. This example builds and audits Deck Monitor.
