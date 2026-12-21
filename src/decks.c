@@ -283,7 +283,7 @@ void monitor_observe(const dj_beat *beat, uint16_t base, uint32_t speed, uint32_
     if (gap > MON_TIME_MASK / 2 && d->beat_valid) { ++d->invalid; return; }
     if (gap < MON_REPEAT_MS) { ++d->repeats; return; }
     bool jump = false;
-    if (beat->bpm100 < 3000 || beat->bpm100 > 30000) { ++d->invalid; return; }
+    if (beat->bpm100 < MIN_BPM100 || beat->bpm100 > MAX_BPM100) { ++d->invalid; return; }
     if (d->beat_valid) {
         uint32_t period = 6000000u / beat->bpm100;
         if (gap <= 8 * period) {
@@ -367,6 +367,7 @@ void monitor_snapshot(mon_snapshot *out, uint32_t now)
         d->flags = (d->flags & ~MON_MASTER) | (role >= MON_MASTER_NO_GRID ? MON_MASTER : 0);
     }
     clock_snapshot(&out->clock, now);
+    ecm_vbus_snapshot(&out->vbus);
     out->pitch = pitch_snapshot(now);
     out->session = session;
     out->usb = online;

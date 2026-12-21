@@ -236,14 +236,19 @@ static void refresh(unsigned tick)
 
 #endif
 
-int main(void)
+static void init_outputs(void)
 {
-    sysclk_init();
-    init_gpio();
     for (unsigned i = 0; i < _HARDWARE_GATE_OUTPUT_COUNT; ++i)
         gpio_set_pin_low(_hardware_gate_output_pins[i]);
     init_spi();
     init_dacs(); // reset_dacs writes zero to all four daisy-chained channels
+}
+
+int main(void)
+{
+    sysclk_init();
+    init_gpio();
+    init_outputs();
     init_adc();
     irq_initialize_vectors();
     // The front switch is polled in the foreground. No GPIO interrupts.
@@ -261,6 +266,7 @@ int main(void)
 #ifdef TTDJ_DECK_MONITOR
     monitor_select(values[_hardware_knob_ids[0]]);
     uint32_t previous = (clock_ms() - 100) & MON_TIME_MASK;
+    ecm_power_start();
 #else
     select_run(&counts, values[_hardware_knob_ids[0]]);
     refresh(0);

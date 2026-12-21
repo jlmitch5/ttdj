@@ -1,6 +1,6 @@
 # TeletypeDJ test data
 
-**2026-12-18 · Stage 8B, I1 installed at the last bench check.** Start with the question you want to answer. All paths below are relative to the repository root. The [public replay CSV](../tests/fixtures/replay.csv) contains all 1,050 beat payloads and relative timestamps. The other files under `build/` are private bench records, included here as an evidence index.
+All paths below are relative to the repository root. The [public replay CSV](../tests/fixtures/replay.csv) contains all 1,050 beat payloads and relative timestamps. The files under `build/` are local bench records and generated offline evidence.
 
 | Question | Open this first | What was connected |
 | --- | --- | --- |
@@ -11,6 +11,8 @@
 | [Which two-way exchanges worked?](#two-way-ethernet) | `build/stage8b-gap/bench/live-exchange.log` and `build/stage8b-report/` | Isolated Mac dock ↔ Realtek on Teletype |
 | [What do we know about keys?](#track-keys) | `build/key/bench/relay.log` and [recorded key fixture](../tests/xz-key.h) | XDJ-XZ, Mac helper and Teletype |
 | [Which firmware and tests produced these results?](#firmware-and-regressions) | [Bench log](bench-log.md) and [host tests](../tests/host.c) | Build, simulation and device readback evidence |
+| [How did Deck Monitor handle WIDE moves and startup VBUS?](bench-log.md#2026-12-21--offline-deck-monitor-clock-and-vbus) | `build/offline-steps-1-3.4zTQ4O6N/` | Native C, offline Chromium and AVR32 image audit |
+| [What did the rack show after a power cycle?](bench-log.md#2026-12-21--rack-startup-observation) | Bench log | Owner-reported Deck Monitor OLED |
 
 **Keep the local evidence.** [Git ignores `build/`](../.gitignore). A fresh clone includes the replay fixture. It omits audio, raw network logs, generated reports, local analysis scripts and firmware snapshots. The clock ZIP covers the six replay takes only. Preserve the other directories separately if moving machines. Stock recovery files live outside the checkout. The [roadmap](roadmap.md#whats-left-on-the-bench) lists remaining hardware and app work.
 

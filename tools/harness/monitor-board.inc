@@ -41,6 +41,7 @@ static void render(void)
 API(sample) void sample(void)
 {
     if (!foreground) return;
+    ecm_poll(&counts);
     monitor_select(knob);
     monitor_service(now);
     render();
@@ -69,10 +70,41 @@ API(rx_fault) void rx_fault(void)
 
 API(pressure) void pressure(unsigned enable) { foreground = enable != 0; }
 
-API(boot_at) void boot_at(uint16_t adc, uint32_t offset)
+API(vbus_sense) void vbus_sense(unsigned high, unsigned host)
+{
+    sim_vbus_high = high != 0;
+    sim_host_mode = host != 0;
+}
+
+API(vbus_fault) void vbus_fault(void) { ecm_power_error(); }
+
+API(vbus_data) const uint32_t *vbus_data(void)
+{
+    static uint32_t words[3];
+    mon_vbus fault;
+    ecm_vbus_snapshot(&fault);
+    words[0] = fault.warning;
+    words[1] = fault.count;
+    words[2] = fault.at;
+    return words;
+}
+
+API(cv_nonzero) unsigned cv_nonzero(void) { return cv[0] | cv[1] | cv[2] | cv[3]; }
+
+API(boot_empty) void boot_empty(uint16_t adc, uint32_t offset)
 {
     now = offset & MON_TIME_MASK;
+    memset(gates, 1, sizeof gates);
+    memset(cv, 0xff, sizeof cv);
+    init_outputs();
     turn(adc);
+    ecm_power_start();
+    sample();
+}
+
+API(boot_at) void boot_at(uint16_t adc, uint32_t offset)
+{
+    boot_empty(adc, offset);
     set_link(1);
     sample();
 }
@@ -85,6 +117,7 @@ API(advance) uint32_t advance(uint32_t target_ms)
         monitor_tick(NULL);
         capture_edges();
         if (foreground) {
+            ecm_poll(&counts);
             monitor_service(now);
             if (elapsed % 100 == 0) { monitor_select(knob); render(); }
             if (draw_enabled) monitor_oled_step();

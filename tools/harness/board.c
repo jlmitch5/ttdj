@@ -44,6 +44,15 @@ int strcmp(const char *a, const char *b) { return strncmp(a, b, SIZE_MAX); }
 #endif
 
 static uint8_t oled[128 * 64], gates[4];
+#ifdef TTDJ_DECK_MONITOR
+static uint16_t cv[4];
+static bool sim_vbus_high = true, sim_host_mode = true;
+#define Is_otg_vbus_high() sim_vbus_high
+#define Is_otg_id_host() sim_host_mode
+#define init_dacs() memset(cv, 0, sizeof cv)
+#else
+#define init_dacs()
+#endif
 static uint32_t now, elapsed;
 static uint16_t knob;
 static bool draw_enabled = true;
@@ -70,7 +79,6 @@ static uint32_t get_ticks(void) { return now; }
 #define sysclk_init()
 #define init_gpio()
 #define init_spi()
-#define init_dacs()
 #define init_adc()
 #define irq_initialize_vectors()
 #define INTC_register_interrupt(...)

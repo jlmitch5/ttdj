@@ -62,6 +62,12 @@ python3 -B tools/check-stage2.py "$tree/multipass/monome_euro/teletype" --deck-m
 
 For I1, pass `--bench-slice` to the test and build helpers and `--stage 8 --bench --create` to the checker. For default Stage 8A, run the test and build helpers without a variant flag and pass `--stage 8 --create` to the checker. Source and flags must match the intended variant. Earlier stage notes are historical records and may require local snapshots absent from the public repository. Do not flash a raw `multipass_tt.hex`. It contains startup-region data. This is a build and audit procedure only.
 
+### Deck Monitor USB warnings
+
+A first empty-port VBUS event within one second of USB startup displays **VBUS CHECK**. The foreground reads live VBUS and host mode once, about 200 ms later. Healthy host sense clears the pending warning. USB packets still require successful enumeration and an armed receive endpoint.
+
+**VBUS LOW**, **VBUS UNKNOWN**, **VBUS REPEATED** and **VBUS LOST** stay visible for the boot session. An ordinary disconnect shows **USB LOST / WAIT**. The USB interrupt reports an event. The empty-port voltage check and cold-start trials remain on the [bench roadmap](roadmap.md#whats-left-on-the-bench).
+
 ## Optional Mac key helper
 
 ```sh

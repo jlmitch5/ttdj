@@ -5,20 +5,24 @@ import struct
 
 
 def trace(page, case, checkpoints=(), mode="monitor"):
+    if page.input_value("#take") != case:
+        page.select_option("#take", case)
     page.select_option("#mode", mode)
-    page.select_option("#take", case)
     return page.evaluate("""times => {
         seek(0);
         const points = times.map(t => {
             runTo(t); board.sample();
-            return {rack:rack(), pitch:rackPitch(), p1:deck(1), p2:deck(2),
+            const clock = rack(), p1 = deck(1), p2 = deck(2), selected = clock.player === 1 ? p1 : p2;
+            const rate = selected.base * selected.beatSpeed / (1 << 20);
+            return {at:cursor / 1000, rack:clock, pitch:rackPitch(), p1, p2,
+                    observedPeriodMs:selected.beatFresh && rate ? 6000000 / rate : null,
                     text:fields.map(f=>cString(board.value(f.index),19))};
         });
         runTo(end); board.sample();
         return {edges:edgeLog, states:stateLog, points, cursor, end, delivered, incoming,
             pins:board.pins(), rack:monitorMode() ? rack() : {tr1:board.tr1(),tr2:board.tr2()},
             decks:monitorMode() ? [deck(1),deck(2)] : [],
-            overflow:board.edge_overflow()};
+            overflow:board.edge_overflow(), take:{p2_beats:take.p2_beats ?? []}};
     }""", checkpoints)
 
 
@@ -90,6 +94,190 @@ def clock_checks(page):
     }
 
 
+def selected_deck_checks(page):
+    """Independent selected-deck trace: expected beats, OLED fields and pins."""
+    checkpoints = [0, 1_000_000, 7_249_000, 7_250_000, 7_750_000, 8_249_000,
+                   8_250_000, 10_249_000, 10_250_000, 11_000_000, 15_250_000]
+    tr = trace(page, "selected-deck-baseline", checkpoints)
+    # Independent 120 BPM reference: P2 owns beat 1 and P1 is deliberately
+    # offset to beat 3. The clock must use only the selected deck.
+    expected = [500 * i for i in range(31)]
+    assert rises(tr) == expected, rises(tr)
+    assert rises(tr, 2) == [500 * i for i in range(0, 29, 4)], rises(tr, 2)
+    widths(tr)
+    points = {us: point for us, point in zip(checkpoints, tr["points"])}
+    labels = {us: dict(enumerate(point["text"])) for us, point in points.items()}
+    assert (labels[0][0], labels[0][1], labels[0][2]) == ("P2", "ACQ", "120.00 BPM")
+    assert (labels[1_000_000][0], labels[1_000_000][1], labels[1_000_000][2]) == (
+        "P2", "LOCK", "120.00 BPM")
+    assert points[0]["p2"]["transport"] == 1 and points[0]["p2"]["track"] == 201
+    # The next 200 ms relay report carries the pause after the first switch.
+    assert points[7_249_000]["p2"]["transport"] == 1
+    assert points[7_250_000]["p2"]["transport"] == 1
+    assert points[7_250_000]["rack"]["player"] == 1 and points[7_250_000]["rack"]["state"] == 4
+    assert points[7_750_000]["rack"]["player"] == 2 and points[7_750_000]["rack"]["state"] == 4
+    assert points[7_750_000]["p2"]["transport"] == 2
+    assert points[8_249_000]["p2"]["beatFresh"] and points[8_250_000]["rack"]["state"] == 4
+    assert points[8_250_000]["p2"]["beatFresh"] and labels[8_250_000][3] == "STATUS OK"
+    assert points[10_249_000]["rack"]["state"] == 3 and points[10_250_000]["p2"]["beats"] == 17
+    assert points[11_000_000]["rack"]["state"] == 4 and points[15_250_000]["p2"]["beats"] == 27
+    assert tr["rack"]["tr1"] == 31 and tr["rack"]["tr2"] == 8 and tr["pins"] == 0
+    assert tr["rack"]["tx"] == 0 and not tr["overflow"]
+    # The selected-deck input timeline is an independent reference. It must
+    # match the C clock only by result, never through the simulator inputs.
+    expected_beats = [[500_000 * i] for i in range(31)]
+    expected_beats = expected_beats[:17] + expected_beats[21:]
+    assert tr["take"]["p2_beats"] == expected_beats, tr["take"]["p2_beats"]
+    print("PASS selected-deck baseline: P1 stays isolated, P2 drives TR1/TR2, relay transport, pause, source switch and HOLD")
+    return tr
+
+
+def slow_boundaries_checks(page):
+    """10 BPM lower bound, timer wrap and exact six-second output spacing."""
+    checkpoints = [0, 6_000_000, 12_000_000, 18_000_000, 24_000_000,
+                   30_000_000, 36_000_000, 42_000_000, 48_000_000, 54_000_000, 60_250_000]
+    tr = trace(page, "slow-boundaries", checkpoints)
+    expected_rises = [0, 6_000, 12_000, 18_000, 24_000, 30_000, 36_000,
+                      42_000, 48_000, 54_000, 60_000]
+    assert rises(tr) == expected_rises, rises(tr)
+    assert rises(tr, 2) == [0, 24_000, 48_000], rises(tr, 2)
+    widths(tr)
+    points = {us: point for us, point in zip(checkpoints, tr["points"])}
+    labels = {us: dict(enumerate(point["text"])) for us, point in points.items()}
+    assert (labels[0][0], labels[0][1], labels[0][2]) == ("P2", "ACQ", "10.00 BPM")
+    assert (labels[12_000_000][0], labels[12_000_000][1], labels[12_000_000][2]) == (
+        "P2", "LOCK", "10.00 BPM")
+    assert points[0]["p2"]["bpm"] == 1000
+    assert points[0]["rack"]["tick"] == 2147482647
+    assert points[6_000_000]["rack"]["tick"] == 4999
+    assert tr["decks"][0]["beats"] == 0 and tr["decks"][0]["invalid"] > 0
+    assert all(points[us]["p2"]["bpm"] == 1000 for us in checkpoints[1:])
+    assert all(points[us]["p2"]["beatFresh"] for us in checkpoints[:-1])
+    assert tr["rack"]["tr1"] == 11 and tr["rack"]["tr2"] == 3
+    assert tr["rack"]["tx"] == 0 and not tr["overflow"] and tr["pins"] == 0
+    print("PASS 10 BPM lower bound, six-second spacing, 31-bit wrap and TR2 alignment")
+    return tr
+
+
+def selected_transitions(page):
+    ms = [2998, 2999, 3400, 3800, 4200, 4500, 4600, 5000, 5500, 6001, 9000]
+    tr = trace(page, "equal-rate-handoffs", [m * 1000 for m in ms])
+    p = dict(zip(ms, tr["points"]))
+    assert [p[m]["rack"]["player"] for m in (2998,2999,5500,6001)] == [1,2,2,1]
+    assert [p[m]["p2"]["transport"] for m in (3400,3800,4200,4500,5000)] == [2,3,1,6,1]
+    assert p[4500]["p1"]["track"] == 102 and p[4500]["p2"]["effectiveMt"] == 1
+    assert p[4600]["p2"]["effectiveMt"] == 0 and p[4600]["p1"]["effectiveMt"] == 1
+    assert rises(tr) == list(range(0,12001,500))
+    # The old bar keeps counting until lock. The first future beat one
+    # after lock must come from the newly selected deck.
+    assert rises(tr, 2) == [0,2000,4000,5000,7000,8000,10000,12000]
+    widths(tr)
+
+    ms = [2832,2833,17999,18001,22000,22500,22800,24000,31000,34000]
+    mixed = trace(page, "different-rate-handoffs", [m * 1000 for m in ms])
+    p = dict(zip(ms, mixed["points"]))
+    assert [p[m]["rack"]["player"] for m in ms] == [1,2,2,1,1,1,1,2,2,1]
+    assert [p[m]["rack"]["masterTarget"] for m in (22500,22800,31000)] == [0,2,0]
+    assert all(p[m]["rack"]["masterWait"] and p[m]["text"][3] == "MASTER WAIT"
+               for m in (22500,22800,31000))
+    assert p[31000]["p2"]["masterRole"] == 2 and p[31000]["p2"]["transport"] == 2
+    assert p[17999]["p2"]["bpm"] == 12700 and p[17999]["text"][1] == "LOCK"
+    for pin, start, stride in ((1,29,1),(2,30,4)):
+        reference = [i * 60000 / 127 for i in range(start,39,stride)]
+        observed = [t for t in rises(mixed,pin) if 13690 <= t < 18000]
+        assert len(observed) == len(reference) and all(abs(t-r) <= 11 for t,r in zip(observed,reference))
+    widths(mixed)
+    page.evaluate("""() => {
+        const pitch = document.getElementById("pitch");
+        pitch.value = "-600";
+        pitch.dispatchEvent(new Event("input"));
+        runTo(1_000_000);
+    }""")
+    p2 = page.evaluate("deck(2)")
+    assert p2["bpm"] == 11938 and p2["speed"] == p2["beatSpeed"]
+    print("PASS manual and Auto handoffs, distinct bar phases, relay observations, fader marker and local MT isolation")
+    return {"equal-rate-handoffs":tr,"different-rate-handoffs":mixed}
+
+
+def wide_checks(page):
+    result = {}
+    for case, change, old, new in (("wide-up",8000,2000,240), ("wide-down",1920,240,2000)):
+        confirm = change + new
+        ms = [change, confirm - 1, confirm, change + 3 * new, change + 4 * new]
+        tr = result[case] = trace(page, case, [m * 1000 + 20 for m in ms])
+        clocks = [p["rack"] for p in tr["points"]]
+        assert all(abs(c["period"] / 65536 - old) < 0.01 for c in clocks[:2])
+        assert all(abs(c["period"] / 65536 - new) < 0.01 for c in clocks[2:])
+        assert clocks[-1]["state"] == 2
+        ref_old = list(range(0, confirm + 1, old))
+        ref_new = list(range(confirm + new, tr["end"] // 1000 - 10, new))
+        expected = ref_old + ref_new
+        downbeats = ref_old[::4] + ref_new[2::4]
+        for pin, ref in ((1,expected),(2,downbeats)):
+            actual = rises(tr,pin)
+            assert len(actual) == len(ref) and all(abs(t-r) <= 1 for t,r in zip(actual,ref)), (case,pin,actual,ref)
+        widths(tr)
+        print(f"PASS {case}: confirmed at {new} ms, LOCK and TR2 by {4 * new} ms after change")
+
+    ramp = result["wide-ramp"] = trace(page,"wide-ramp",
+        [m * 1000 for m in (6000,8000,9900,11000,12400,15200,17200,19200,28500)])
+    tempos = [60000 * 65536 / p["rack"]["period"] for p in ramp["points"]]
+    assert all(abs(a-b) < 1 for a,b in zip(tempos,[50,100,170,250,250,170,100,50,30])), tempos
+    assert ramp["points"][-1]["rack"]["state"] == 2
+    widths(ramp)
+    print("PASS WIDE ramps in both directions, reversal, missing beats and steady-grid return")
+    return result
+
+
+def vbus_checks(page):
+    page.evaluate("""() => {
+        const check = (ok, context) => { if (!ok) throw Error(context); };
+        for (const kind of ["clean","transient","low","repeat","ambiguous","late","runtime","unplug"]) {
+            const b = new WebAssembly.Instance(monitorFirmware).exports;
+            b.boot_empty(3072, 0x7fffff9c);
+            const get = (f,n) => new Uint32Array(b.memory.buffer, f(), n).slice();
+            const label = () => { b.sample(); return cStringFrom(b.value(3)); };
+            const cStringFrom = ptr => decoder.decode(
+                new Uint8Array(b.memory.buffer, ptr, 19)).split("\\0")[0];
+            const usb = () => get(b.clock_data, 17)[8];
+            const safe = () => !b.pins() && !b.cv_nonzero() && !get(b.clock_data,17)[10];
+            const report = () => {
+                const bytes = new Uint8Array(b.memory.buffer,b.payload(),96);
+                bytes.set(packed(synthetic.baseline120.events.find(e => e[1] === "beat" && packed(e[2])[0x21] === 2)[2]));
+                return b.beat();
+            };
+            check(safe() && !usb() && !report(), kind + " empty startup");
+            if (kind === "runtime" || kind === "unplug") {
+                b.link(1);
+                check(usb(), kind + " enumerated");
+                if (kind === "runtime") b.vbus_fault();
+                else b.link(0);
+                b.advance(201);
+                check(label() === (kind === "runtime" ? "VBUS LOST" : "USB LOST / WAIT"), kind + " visible loss");
+            } else if (kind === "late") {
+                b.advance(1001); b.vbus_fault(); b.advance(1202);
+                check(label() === "VBUS LOST", kind);
+            } else if (kind !== "clean") {
+                b.advance(25); b.vbus_sense(0,1); b.vbus_fault();
+                b.advance(224);
+                check(label() === "VBUS CHECK" && get(b.vbus_data,3)[1] === 1, kind + " before deadline");
+                b.vbus_sense(kind !== "low",kind !== "ambiguous");
+                if (kind === "repeat") b.vbus_fault();
+                b.advance(225);
+                const expected = {transient:"USB LOST / WAIT",low:"VBUS LOW",
+                    repeat:"VBUS REPEATED",ambiguous:"VBUS UNKNOWN"}[kind];
+                check(label() === expected, kind + " deadline and wrap");
+                b.advance(425);
+                check(label() === expected, kind + " stable classification");
+            }
+            check(!usb() && !report() && safe() && !b.edge_count(), kind + " pre-enumeration");
+            b.link(1);
+            check(usb() && safe() && report() === 3, kind + " normal enumeration restores RX");
+        }
+    }""")
+    print("PASS startup and runtime VBUS in WASM, 199/200 ms wrap, safe outputs and enumeration")
+
+
 def scenario_checks(page, base, gap):
     playing = trace(page, "playing", [1750000])
     both = playing["points"][0]
@@ -156,6 +344,8 @@ def scenario_checks(page, base, gap):
 
     motion = cases["gestures"] = trace(page,"gestures",[2100000,4100000,5650000,6550000,8050000])
     assert [s["p2"]["note"] for s in motion["points"]] == [0,4,1,3,2]
+    assert [s["p1"]["note"] for s in motion["points"]] == [0,4,1,3,2]
+    assert all(s["rack"]["player"] == 2 for s in motion["points"])
     assert motion["edges"] == base["edges"]
 
     pressure = cases["pressure"] = trace(page,"pressure",[999000,2000000,4000000,5900000,10000000])
@@ -367,14 +557,13 @@ def browser_controls(page, out):
     assert page.locator("#theme").input_value() == "dark"
     assert js("canvasPixels()") == before
     page.select_option("#theme", "system")
+    assert js("localStorage.getItem('TeletypeDJ.theme')") == "system"
     page.emulate_media(color_scheme="dark")
-    page.select_option("#theme", "system")
-    assert js("document.body.classList.contains('dark')")
+    page.wait_for_function("document.body.classList.contains('dark')")
     assert page.locator("#theme").input_value() == "system"
     page.screenshot(path=out / "harness-dark.png", full_page=True, animations="disabled")
     page.emulate_media(color_scheme="light")
-    page.select_option("#theme", "system")
-    assert not js("document.body.classList.contains('dark')")
+    page.wait_for_function("!document.body.classList.contains('dark')")
 
     page.set_viewport_size({"width":380,"height":720})
     page.locator("#oled").scroll_into_view_if_needed()
@@ -503,6 +692,11 @@ def check_monitor(page, out):
     out.mkdir(parents=True, exist_ok=True)
     base, gap, i1_gap, late, grid, i1_grid, metrics = clock_checks(page)
     cases = scenario_checks(page,base,gap)
+    cases["selected-deck-baseline"] = selected_deck_checks(page)
+    cases["slow-boundaries"] = slow_boundaries_checks(page)
+    cases.update(wide_checks(page))
+    cases.update(selected_transitions(page))
+    vbus_checks(page)
     cases["auto-master"] = auto_master_checks(page,out)
     cases["key-handoff"] = key_handoff_checks(page,out)
     cases["manual-mt"] = manual_mt_checks(page,out)
@@ -512,5 +706,9 @@ def check_monitor(page, out):
     (out / "timing.json").write_text(json.dumps({"phase":metrics,"takes":{
         k:{"arrivals":v["incoming"],"delivered":v["delivered"],"tr1":len(rises(v)),"tr2":len(rises(v,2)),
            "width":sorted(set(widths(v))),"states":v["states"],"horizon_ms":v["end"]/1000,
-           "pins":v["pins"]} for k,v in cases.items()}}, indent=2) + "\n")
+           "pins":v["pins"]} for k,v in cases.items()},
+        "transition_traces": {k: {field: cases[k][field] for field in ("edges","states","points")}
+                              for k in ("selected-deck-baseline","equal-rate-handoffs",
+                                        "different-rate-handoffs","auto-master","wide-up","wide-down","wide-ramp")}},
+        indent=2) + "\n")
     browser_controls(page,out)

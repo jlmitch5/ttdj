@@ -466,3 +466,20 @@ On 2026-12-19 the owner reported that the XDJ-XZ setup followed both decks, surv
 With both decks paused, a remote preset command addressed to P1 switched both Master Tempo lights off, and a second switched both back on. The XZ rejected the command during playback, including when just P2 was looping. Deck Monitor keeps independent local MT settings instead. It sends no deck commands.
 
 The manual MT image passed DFU validation and an independent comparison of all 516,096 readable bytes. The bootloader version stayed at 0x03. The owner reported the new build worked well. Application span was 31,916 bytes with 11,316 bytes of static RAM and alignment. In a separate offline replay of 48.847 seconds of recorded XZ traffic, 28 simulated MT presses left all 192 gate transitions unchanged. Electrical timing for this build remains unmeasured.
+
+## 2026-12-21 · Offline Deck Monitor clock and VBUS
+
+Native C and offline Chromium passed the selected-deck matrix, equal-rate bar handoffs, 10 BPM wrap and exact gate spacing, five-minute 127 BPM control, and simulated loss and recovery. The equal-rate test caught an extra bar of delay after LOCK when the clock waited for a beat-one report. The clock now aligns the bar from the confirmed beat positions at LOCK.
+
+| Synthetic WIDE step | Target period reached from change | LOCK and first correct future TR2 from change |
+| --- | ---: | ---: |
+| 30 → 250 BPM | 240 ms | 960 ms |
+| 250 → 30 BPM | 2,000 ms | 8,000 ms |
+
+The prior grid ran until the second consistent observation. The first following edge landed on the new grid within the harness’s 1 ms resolution. TR1/TR2 stayed 10 ms high with a minimum 50 ms guard. The VBUS shims exercised the 199/200 ms boundary through timer wrap, warning persistence and ordinary USB enumeration. The CV checks cover the zero-initialized DAC model.
+
+The AVR32 application audit passed. The tested diff, checksums, application image, standalone HTML and detailed traces are in `build/offline-steps-1-3.4zTQ4O6N/`. The rack image and physical VBUS voltage remain to be verified before the authorized bench work.
+
+## 2026-12-21 · Rack startup observation
+
+The owner power-cycled the rack with Teletype’s USB port empty and reported `USB LOST / WAIT` on the Deck Monitor OLED. They saw no VBUS-specific message. The last verified installation was the manual MT build. The OLED text leaves the exact installed revision unverified. The no-load voltage check is pending a USB voltage meter.

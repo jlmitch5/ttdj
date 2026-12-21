@@ -1,5 +1,7 @@
 # TeletypeDJ work plan · Sunday, December 20, 2026
 
+> **Offline checkpoints 1–3 completed · 2026-12-21.** Checked the selected-deck matrix, 10 BPM floor, WIDE moves and startup/runtime VBUS. The [offline bench entry](../docs/bench-log.md#2026-12-21--offline-deck-monitor-clock-and-vbus) records timings and points to the exact tested diff, AVR32 audit and browser traces. Fader and gesture evidence is scripted. The owner authorized the startup and no-load voltage checks and [reported the OLED after a power cycle](../docs/bench-log.md#2026-12-21--rack-startup-observation). Voltage measurement and checkpoint 4 are pending.
+
 > **Checkpoint 0 completed · 2026-12-20.** Added the root project instructions, documentation index and planning index; migrated all eight TeletypeDJ plans with reviewed repo-relative/local-only link edits; and added the tested Pages documentation subset beside the harness. Verification covered all 21 guides and eight plans, generated links and anchors, the full offline Chromium harness suite, and desktop/mobile `/ttdj/` preview navigation and downloads. No firmware, hardware or publication action was taken. Next unresolved question: checkpoint 1’s measured selected-deck baseline.
 
 **Goal for today** — Make it possible to hear and measure whether the rack follows the deck shown on Teletype. Start by making the repo easy to resume. Then prove what the current clock does, fix the two tempo limits and check the result against XDJ-XZ audio. Give pitch a separate measurement pass. TR4 can wait if time runs short.

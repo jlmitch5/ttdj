@@ -26,7 +26,9 @@ Each deck starts with a local Master Tempo setting of **ON**. A star on the OLED
 
 ## OLED and inspection
 
-The top inverse row shows the clock source, acquisition/LOCK/HOLD/SLEW/MUTE state, local oscillator BPM and selected deck key. A1 and A2 mean Auto Master is following P1 or P2. A? means Auto is waiting for its first source. After a handoff, SLEW can continue at the target BPM while the clock corrects the beat offset. During acquisition or SLEW, the clock corrects one quarter of the phase error each beat. In LOCK it corrects one eighth. Both modes limit the phase adjustment to 2% of the period per beat. LOCK requires three consistent beats within 10 ms and 0.25% of the target period. Once locked, three consecutive phase errors above 15 ms or cadence disagreements restart SLEW. A source change, position jump, tempo change past tolerance or signal loss still changes state immediately.
+The top inverse row shows the clock source, acquisition/LOCK/HOLD/SLEW/MUTE state, local oscillator BPM and selected deck key. A1 and A2 mean Auto Master is following P1 or P2. A? means Auto is waiting for its first source. After a handoff, SLEW can continue at the target BPM while the clock corrects the beat offset. During acquisition or SLEW, the clock corrects one quarter of the phase error each beat. In LOCK it corrects one eighth. Both limit fine period and phase adjustments to 2% of the local period per beat. LOCK requires three consistent beats within 10 ms and 0.25% of the target period. Three consecutive phase or cadence disagreements, a position jump, or a source change can end LOCK.
+
+A target period at least 12.5% away from the local period takes the WIDE path. Two fresh selected-deck beats must agree within 1% on the period and advance one beat position at the new cadence. The old oscillator runs during confirmation and can enter HOLD. Once confirmed, the clock schedules the next future beat on the new grid and aligns TR2 to the confirmed positions. The existing 10 ms pulse and 50 ms guard still apply. Small corrections use the fine path.
 
 The selected key shows the analyzed key with Master Tempo on, or the speed-adjusted nearest key and residual cents with it off. An unknown key or unusable varispeed reading clears that field. The inspector shows the internal pitch reference gliding toward the selected key at 100 cents per second along the shorter pitch-class interval. The reference is a diagnostic value. Physical pitch outputs are outside this diagnostic.
 
@@ -39,6 +41,12 @@ Hover over any field, including empty cells or either inverse row. Click or tap 
 | Take | What to inspect |
 | --- | --- |
 | Both decks playing | P1 master, P2 selected, independent bar positions and keys |
+| Selected-deck baseline | P2 owns beat 1 while P1 stays offset on beat 3; compares an independent beat timeline, wire relay transport, a pause, source switches, HOLD, OLED fields and every TR1/TR2 edge |
+| Slow playback lower bound | 10 BPM beats are six seconds apart; verifies acquisition, timer wrap, exact TR1 spacing and TR2 alignment while rejecting 9.99 BPM |
+| Equal tempo, different bar phases | Knob switches around beat one, steady TR1, correct TR2 after lock, wire transport and local MT |
+| 120 and 127 BPM handoffs | Offset bar grids, knob and Auto switches, overlapping master reports and a paused master |
+| WIDE 30 to 250 BPM, WIDE 250 to 30 BPM | A 125 BPM grid at 0.24× and 2×, confirmation latency and the first scheduled beat and downbeat on the new grid |
+| WIDE ramps and reversals | Ascending and descending rates, a brief reversal, missing beats and return to LOCK |
 | Front button and Master Tempo | P2 and P1 toggles, Auto handoff, an ignored tap during conflicting reports and return to Bm |
 | Auto Master handoff | P1 → P2 → P1, overlapping claims, stale relay data, a missing beat grid and manual override |
 | Beat broadcasts only | Clock lock with unknown transport, master and key, plus local MT settings |
@@ -65,6 +73,10 @@ To add a synthetic case, extend [monitor.json](../tests/fixtures/monitor.json) a
 ## What the checks establish
 
 The native and WASM paths exercise the same C decoder, state, clock and renderer. The adapter presents each 138-byte beat frame in 64 + 64 + 10 USB chunks. Tests read actual pin transitions, including falls within long packet gaps. The legacy regression also checks every I1 pin change against an independent recording oracle, with OLED drawing on and off.
+
+The browser test writes `build/deck-monitor/timing.json`. The transition traces include sampled source and candidate, observed period, local period, deck observation counters, OLED fields, state changes and every pin transition. Motion candidates and fader markers are scripted observations. Confirming physical jog, loop or cue presses requires bench timestamps. The board samples controls and redraws about every 100 ms. Scripted harness controls can request an immediate sample.
+
+The native and browser VBUS checks drive the ECM callback and simulate the live ID and VBUS inputs. They cover empty startup, recovery at 200 ms, persistent low sense, repeated and late faults, device mode, runtime loss and normal re-enumeration. The board shim models the four DAC outputs at zero. Electrical behavior still requires an empty-port cold-start check.
 
 The Auto Master take sends the same private master status broadcasts accepted by the AVR32 image through the ECM receive simulation. The monitor relay regression also feeds display reports through the simulated ECM endpoint and compares the resulting gate trace with beats alone. Hardware Auto Master and the display reports use the [Mac status relay](pro-dj-link.md#auto-master) alongside classic beats. The stock XZ relay supplies transport and analyzed key. A synthetic MT observation can supply the initial state. Once pressed, the local setting takes priority for that deck. The simulator operates at millisecond resolution. The relay regression compares software pin transitions.
 

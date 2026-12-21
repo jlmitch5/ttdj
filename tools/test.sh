@@ -29,6 +29,12 @@ if [[ ${2:-} == --deck-monitor ]]; then
     "$tree/test-monitor" --lock-recovery < "$tree/monitor-beats.bin"
     "$tree/test-monitor" --deck-relay < "$tree/monitor-beats.bin"
     "$tree/test-monitor" --manual-mt < "$tree/monitor-beats.bin"
+    "$tree/test-monitor" --selected-deck < "$tree/monitor-beats.bin"
+    "$tree/test-monitor" --slow-playback < "$tree/monitor-beats.bin"
+    for scenario in bar-handoff wide-up wide-down wide-rejections vbus-clean vbus-transient \
+                    vbus-low vbus-repeat vbus-ambiguous vbus-runtime vbus-unplug vbus-late; do
+        "$tree/test-monitor" "--$scenario" < "$tree/monitor-beats.bin"
+    done
     exit 0
 fi
 cc "${flags[@]}" tests/key.c src/key.c -lm -o "$tree/test-key"

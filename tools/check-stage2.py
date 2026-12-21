@@ -149,10 +149,11 @@ def audit(board, create, stage=2, bench=False, monitor=False):
                      "monitor_relay_master", "decode_master_frame", "monitor_relay_deck", "decode_deck_frame",
                      "monitor_render", "monitor_oled_step", "font_glyph", "screen_draw_region",
                      "timer_add", "set_triggers", "gpio_set_pin_high", "gpio_set_pin_low",
+                     "ecm_power_start", "ecm_power_error", "ecm_vbus_snapshot",
                      "ecm_tx_enable", "ecm_tx_submit", "ecm_tx_status"):
             check(symbols.get(name) in app, f"missing monitor code {name}")
         for name in ("pulse_start", "receive_key", "ecm_bench_poll", "bench_receive",
-                     "monitor_status", "monitor_reply", "monitor_request", "boot_at", "rx_fault"):
+                     "monitor_status", "monitor_reply", "monitor_request", "boot_at", "boot_empty", "rx_fault"):
             check(name not in symbols, f"unexpected legacy or simulation entry point {name}")
         check(4 <= symbols.get("tx_frame", -1) <= heap - 1514
               and symbols["tx_frame"] % 4 == 0, "invalid TX DMA buffer placement")

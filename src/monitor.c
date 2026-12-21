@@ -58,6 +58,13 @@ static void cents_label(writer *w, int cents)
 
 static void health(writer *w, const mon_snapshot *s)
 {
+    switch (s->vbus.warning) {
+    case VBUS_PENDING: label(w, "VBUS CHECK"); return;
+    case VBUS_LOW: label(w, "VBUS LOW"); return;
+    case VBUS_REPEATED: label(w, "VBUS REPEATED"); return;
+    case VBUS_LOST: label(w, "VBUS LOST"); return;
+    case VBUS_UNKNOWN: label(w, "VBUS UNKNOWN"); return;
+    }
     if (!s->usb) { label(w, "USB LOST / WAIT"); return; }
     for (unsigned i = 0; i < 2; ++i) {
         if (s->deck[i].statuses && !s->deck[i].status_valid) {

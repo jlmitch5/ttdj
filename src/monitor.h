@@ -7,7 +7,8 @@
 #include "master-relay.h"
 
 enum { MON_TIME_MASK = 0x7fffffff, MON_STATUS_MS = 750, MON_REQUEST_MS = 900,
-       MON_REPEAT_MS = 50, MON_HIGH_MS = 10, MON_GUARD_MS = 50, MON_NOTE_MS = 650 };
+       MON_REPEAT_MS = 50, MON_HIGH_MS = 10, MON_GUARD_MS = 50, MON_NOTE_MS = 650,
+       MIN_BPM100 = 1000, MAX_BPM100 = 30000 };
 enum { MON_LOST, MON_ACQ, MON_LOCK, MON_HOLD, MON_SLEW, MON_MUTE };
 enum { MON_KEY_NONE, MON_KEY_WAIT, MON_KEY_DONE, MON_KEY_FAILED, MON_KEY_TIMEOUT };
 enum { MON_NOTE_NONE, MON_REVERSE, MON_JUMP, MON_JOG, MON_LOOP };
@@ -56,10 +57,17 @@ typedef struct {
     bool slewing;
 } mon_pitch;
 
+enum { VBUS_OK, VBUS_PENDING, VBUS_LOW, VBUS_REPEATED, VBUS_LOST, VBUS_UNKNOWN };
+typedef struct {
+    uint32_t count, at;
+    uint8_t warning;
+} mon_vbus;
+
 typedef struct {
     mon_deck deck[2];
     mon_clock clock;
     mon_pitch pitch;
+    mon_vbus vbus;
     uint32_t session, now;
     uint32_t master_age[2];
     uint8_t master_role[2], master_target;
@@ -78,6 +86,8 @@ static inline bool mon_beat_fresh(const mon_deck *d, uint32_t now)
 
 void monitor_link(uint32_t session, bool ready);
 bool ecm_monitor_current(unsigned session);
+void ecm_power_start(void);
+void ecm_vbus_snapshot(mon_vbus *out);
 void monitor_observe(const dj_beat *beat, uint16_t base, uint32_t speed, uint32_t at);
 bool decode_master_frame(const uint8_t *frame, unsigned size, mon_master *out);
 bool decode_deck_frame(const uint8_t *frame, unsigned size, mon_deck_report *out);

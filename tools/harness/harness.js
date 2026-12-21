@@ -136,6 +136,17 @@ function deliver(event) {
     case "select": if (m || d[0]) { board.turn(adc = knobCenter(d[0])); board.sample(); } break;
     case "front": if (m) toggleMt(); break;
     case "status": if (m) board.status(...d); break;
+    case "deck": {
+      if (!m) break;
+      const view = new DataView(board.memory.buffer, board.deck_payload(), 28);
+      const bytes = new Uint8Array(board.memory.buffer, board.deck_payload(), 28);
+      bytes.set([0x54,0x54,0x44,0x4a,0x44,0x45,0x4b,0x31,d[0],d[1],d[2],d[3],d[4],d[5],d[6],0]);
+      view.setUint32(16, d[7]);
+      view.setUint32(20, d[8]);
+      view.setUint32(24, d[9]);
+      board.deck_signal();
+      break;
+    }
     case "master": if (m) board.master_signal(...d); break;
     case "save_request": if (m) remembered.set(d[0], words(board.request_data(), 8)); break;
     case "reply": if (m && remembered.get(d[0])?.[0]) board.reply(...remembered.get(d[0]), d[1]); break;
@@ -200,9 +211,14 @@ function beatEvent(us, data) {
 function replacePitch(input, pitch) {
   const speed = Math.round((10000 + pitch) * 1048576 / 10000);
   const template = input.find(e => e.kind === "beat" && e.player === 2).data;
-  const adjusted = input.filter(e => e.kind !== "beat" || e.player !== 2).map(e =>
-    e.kind === "status" && e.args[0] === 2 && e.args[9] > 0
-      ? {...e, args:e.args.map((v,i) => i === 9 ? speed : v)} : e);
+  const adjusted = input.filter(e => e.kind !== "beat" || e.player !== 2).map(e => {
+    if ((e.kind !== "status" && e.kind !== "deck") || e.args[0] !== 2) return e;
+    const speedIndex = e.kind === "deck" ? 8 : 9;
+    if (e.args[speedIndex] <= 0) return e;
+    const args = e.args.slice();
+    args[speedIndex] = speed;
+    return {...e, args};
+  });
   const period = 6000000000 * 1048576 / (take.base * speed);
   let phase = 0, i = 0, repeat = 0;
   for (let n = 0; ; ++n) {

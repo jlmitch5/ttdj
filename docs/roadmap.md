@@ -6,7 +6,7 @@ The [bench log](bench-log.md) records the hardware trials. The [test data guide]
 
 The offline Deck Monitor and I1 comparison is running in the [browser harness](harness.md). These checks still matter before playing a set.
 
-- [ ] **Check USB power at startup.** Measure USB voltage with the port empty across cold starts. If `ERR VBUS 1` returns, check the power path before connecting the adapter. The cause is still unknown.
+- [ ] **Check USB power at startup.** Confirm the installed image and measure USB voltage with the port empty across cold starts. Keep the adapter disconnected on unresolved warnings or suspect power. The cause of the earlier `ERR VBUS 1` remains unknown.
 - [x] **Keep the screen live.** [I1’s passive Apollo takes](bench-log.md#stage-8b--i1-trigger-timing) kept every beat interval within 0.70 ms of the Mac’s send spacing at both tempos. The OLED updated automatically.
 - [x] **Record one two-way exchange per tempo.** [Both 32-bar takes](bench-log.md#stage-8b--trigger-timing-during-one-exchange) captured every beat and downbeat. The OLED resumed updating during each exchange.
 - [ ] **Check sustained two-way timing once repeated sends are available.** Use an independent packet timing reference, especially at 120 BPM. Include the first interval. Compare passive operation with repeated requests, replies and timeouts while the OLED stays live. Count missing and extra pulses.

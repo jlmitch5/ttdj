@@ -3,7 +3,14 @@
 #include <string.h>
 #ifdef TTDJ_DECK_MONITOR
 #include "monitor.h"
+#ifndef TTDJ_MONITOR_SIM
+#include "usbb_otg.h"
+#endif
+enum { VBUS_STARTUP_MS = 1000, VBUS_CHECK_MS = 200 };
 static volatile uint32_t completed_at;
+static volatile mon_vbus vbus;
+static volatile bool startup_window, attached_seen, faulted_session;
+static uint32_t usb_start_at;
 #endif
 
 // One directly attached device. ASF runs enumeration and completion in IRQ
@@ -82,6 +89,42 @@ static void fail(const char *error, uint8_t code)
     display.code = code;
 }
 
+#ifdef TTDJ_DECK_MONITOR
+void ecm_power_start(void)
+{
+    usb_start_at = clock_ms();
+    startup_window = true;
+}
+
+void ecm_vbus_snapshot(mon_vbus *out)
+{
+    irqflags_t flags = cpu_irq_save();
+    *out = vbus;
+    cpu_irq_restore(flags);
+}
+
+// The foreground holds the IRQ lock across the deadline, live sense and
+// warning update. A newer callback cannot be cleared by this check.
+static void check_vbus(void)
+{
+    if (!startup_window && vbus.warning != VBUS_PENDING) return;
+    uint32_t now = clock_ms();
+    if (mon_age(now, usb_start_at) >= VBUS_STARTUP_MS) startup_window = false;
+    if (vbus.warning != VBUS_PENDING || mon_age(now, vbus.at) < VBUS_CHECK_MS) return;
+    if (!Is_otg_id_host()) {
+        vbus.warning = VBUS_UNKNOWN;
+        faulted_session = true;
+        fail("USB ID", 1);
+    } else if (!Is_otg_vbus_high()) {
+        vbus.warning = VBUS_LOW;
+        faulted_session = true;
+        fail("VBUS", 1);
+    } else {
+        vbus.warning = VBUS_OK;
+    }
+}
+#endif
+
 void ecm_snapshot(usb_display *out)
 {
     irqflags_t flags = cpu_irq_save();
@@ -104,6 +147,14 @@ void ecm_connection(bool present)
 {
     ++generation;
     active = ready = tx_enabled = false;
+#ifdef TTDJ_DECK_MONITOR
+    if (present) {
+        attached_seen = true;
+        faulted_session = false;
+    } else if (vbus.warning == VBUS_PENDING) {
+        vbus.warning = VBUS_LOST;
+    }
+#endif
 #ifdef TTDJ_STAGE8B
     bench_state = BENCH_START;
     bench_result = NULL;
@@ -149,12 +200,29 @@ void ecm_mode(bool host)
         display.error = "-";
         display.code = 0;
     } else {
+#ifdef TTDJ_DECK_MONITOR
+        if (vbus.warning == VBUS_PENDING) vbus.warning = VBUS_UNKNOWN;
+#endif
         fail("USB ID", 1);
     }
 }
 
 void ecm_clock_error(void) { fail("CLOCK", 1); }
-void ecm_power_error(void) { fail("VBUS", 1); }
+void ecm_power_error(void)
+{
+#ifdef TTDJ_DECK_MONITOR
+    vbus.at = clock_ms();
+    if (vbus.count < UINT32_MAX) ++vbus.count;
+    if (vbus.count == 1 && startup_window && !attached_seen &&
+        mon_age(vbus.at, usb_start_at) < VBUS_STARTUP_MS) {
+        vbus.warning = VBUS_PENDING;
+        return;
+    }
+    vbus.warning = vbus.count > 1 ? VBUS_REPEATED : VBUS_LOST;
+    faulted_session = true;
+#endif
+    fail("VBUS", 1);
+}
 
 void ecm_stop(uhc_device_t *dev)
 {
@@ -268,6 +336,9 @@ static void alt_done(usb_add_t add, uhd_trans_status_t status, uint16_t bytes)
 void ecm_enable(uhc_device_t *dev)
 {
     // UHC calls enable only after SET_CONFIGURATION completed.
+#ifdef TTDJ_DECK_MONITOR
+    if (faulted_session) return;
+#endif
     active = true;
     display.step = "CONFIG";
     usb_setup_req_t req = {0x01, USB_REQ_SET_INTERFACE, display.alt, display.data, 0};
@@ -380,6 +451,7 @@ void ecm_poll(counters *counts)
     unsigned n = 0, mps;
     irqflags_t flags = cpu_irq_save();
 #ifdef TTDJ_DECK_MONITOR
+    check_vbus();
     uint32_t at = completed_at;
     bool link_ready = ready;
 #endif

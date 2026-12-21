@@ -31,7 +31,7 @@ def expand(case):
     first = case.get("first_positions", [1, 1])
     commands = sorted(case.get("events", []), key=lambda c: c[0])
     markers = []
-    events, extra, repeats = [], [], []
+    events, extra, repeats, deck_reports = [], [], [], []
 
     def emit(us, kind, data):
         order = {"select": 0, "front": 0, "link": 0, "pressure": 0, "status": 1, "master": 1, "service": 2,
@@ -42,7 +42,7 @@ def expand(case):
         has_label = kind in {"marker", "beats_off", "beats_on", "status_off", "status_on", "link",
                              "select", "pitch", "pressure", "save_request", "reply", "malformed",
                              "repeat", "status_set", "burst", "relay_set", "relay_off", "relay_on",
-                             "old_master", "front"} and args and isinstance(args[-1], str)
+                             "old_master", "front", "deck_report"} and args and isinstance(args[-1], str)
         # Save and reply also use a string request ID in their arguments.
         if kind == "save_request" and len(args) == 1:
             has_label = False
@@ -50,6 +50,8 @@ def expand(case):
             markers.append([us, args.pop()])
         if kind in {"link", "pressure", "select", "front", "save_request", "reply"}:
             emit(us, kind, args)
+        if kind == "deck_report":
+            deck_reports.append((us, args[0], args[1]))
         if kind == "old_master":
             emit(us, "master", args)
         if kind == "repeat":
@@ -73,6 +75,7 @@ def expand(case):
             windows[p].append([gone, duration + 1])
 
     for p in (1, 2):
+        deck_base = case.get("deck_bpms", [base, base])[p - 1]
         pitch = case.get("pitch", 0) if p == 2 else 0
         changes = [(us, kind, args[1]) for us, kind, *args in commands
                    if kind in {"pitch", "phase"} and args[0] == p]
@@ -88,14 +91,14 @@ def expand(case):
                 index += 1
             us = round(tick)
             if us <= duration and not any(a <= us < b for a, b in windows[p]):
-                data = payload(p, (first[p - 1] - 1 + n) % 4 + 1, base, speed_q20(pitch))
+                data = payload(p, (first[p - 1] - 1 + n) % 4 + 1, deck_base, speed_q20(pitch))
                 emit(us, "beat", data)
                 while copies and copies[0][0] <= us:
                     _, after = copies.pop(0)
                     if us + after <= duration:
                         emit(us + after, "beat", data)
             n += 1
-            tick += Fraction(6000000000 * Q20, base * speed_q20(pitch))
+            tick += Fraction(6000000000 * Q20, deck_base * speed_q20(pitch))
 
     if case.get("status", True):
         decks = {p: {"track": {1: 101, 2: 201}[p], "source": p, "slot": 2, "type": 1,
@@ -171,17 +174,40 @@ def expand(case):
             for p in sorted(enabled):
                 emit(us, "master", [p, *roles[p - 1], us // 1000])
 
+    # Deck relay reports are generated on the same 200 ms observation cadence
+    # as status. Each report stays active until the next state change for that
+    # deck, while its timestamp remains fresh for the monitor's 750 ms rule.
+    if deck_reports:
+        rows = {p: {"track": {1: 101, 2: 201}[p], "source": p, "slot": 2, "type": 1,
+                    "transport": 1, "key": 255, "mt": 255, "speed": None,
+                    "pitch": case.get("pitch", 0) if p == 2 else 0}
+                for p in (1, 2)}
+        timeline = deck_reports
+        active = {p: dict(rows[p]) for p in (1, 2)}
+        next_i = 0
+        for us in range(0, duration + 1, 200000):
+            while next_i < len(timeline) and timeline[next_i][0] <= us:
+                _, p, fields = timeline[next_i]
+                active[p].update(fields)
+                next_i += 1
+            for p in (1, 2):
+                row = active[p]
+                speed = speed_q20(row["pitch"]) if row["speed"] is None else row["speed"]
+                events.append((us, 2, "deck", [p, row["transport"], row["key"], row["mt"],
+                    row["source"], row["slot"], row["type"], row["track"], speed, us // 1000]))
+
     events.sort(key=lambda e: (e[0], e[1]))
     return {
         "name": case["name"], "duration": duration, "player": case["initial_player"],
         "source": "Synthetic observations", "cue": case.get("cue_us", 0),
         "watch": case["watch"], "offset": case.get("offset_ms", 0), "start": start,
-        "pitch": case.get("pitch", 0), "base": base, "markers": markers,
+        "pitch": case.get("pitch", 0), "base": case.get("deck_bpms", [base, base])[1], "markers": markers,
         "p2_first": first[1],
         "p2_windows": windows[2],
         "p2_phase": [[us, args[1]] for us, kind, *args in commands if kind == "phase" and args[0] == 2],
         "p2_extra": extra,
         "p2_repeats": [[us, after] for us, p, after in repeats if p == 2],
+        "p2_beats": [[us] for us, _, kind, data in events if kind == "beat" and bytes.fromhex(data)[0x21] == 2],
         "events": [[us, kind, data] for us, _, kind, data in events],
     }
 
