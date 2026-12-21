@@ -29,6 +29,10 @@ python3 -B tools/harness/build.py --tree "$tree"
 python3 -B tests/harness.py --tree "$tree"
 ```
 
+## Build the local documentation site
+
+From the repository root, run `make docs-preview`. The target installs Markdown 3.9 in `.venv`, copies the built harness into `build/site/`, renders and checks the selected documentation pages, then starts the local server. If `build/harness/TeletypeDJ.html` is missing, build the harness using [Getting started](docs/getting-started.md#2-build-the-browser-harness) first. Open `http://127.0.0.1:8000/` for the harness or `http://127.0.0.1:8000/docs/` for the documentation index; stop the server with Ctrl-C. If port 8000 is occupied, use `make docs-preview DOCS_PORT=8001`. Run `make docs` to build and check without starting the server. See [README.md](README.md#build-the-documentation-site-locally).
+
 For an AVR32 application image, use the fresh-export, test, build and audit sequence in [Getting started](docs/getting-started.md#firmware-builds). Pass the same variant flags to test, build and image-check commands. Record the revision, flags, uncommitted diff, hashes and test summaries together.
 
 ## Firmware and bench rules

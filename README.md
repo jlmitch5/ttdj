@@ -22,6 +22,10 @@ Open the [GitHub Pages harness](https://jlmitch5.github.io/ttdj/) in a browser. 
 
 The [harness guide](docs/harness.md) explains the controls, hover help and regression scenarios. Start with the [clock](src/clock.c), [deck state](src/decks.c), [OLED](src/monitor.c) and [browser tests](tests/monitor_browser.py) to explore the implementation.
 
+## Build the documentation site locally
+
+From the repository root, run `make docs-preview`. It builds and checks the Pages-shaped site, then starts a local server. This requires the harness file `build/harness/TeletypeDJ.html`; if it is missing, build it using [Getting started](docs/getting-started.md#2-build-the-browser-harness). Open [the local harness](http://127.0.0.1:8000/) or [the local documentation index](http://127.0.0.1:8000/docs/), and stop the server with Ctrl-C. If port 8000 is occupied, use `make docs-preview DOCS_PORT=8001`. Run `make docs` to build and check without starting the server. Both targets are defined in the [Makefile](Makefile).
+
 ## What works on hardware
 
 | Function | Evidence and limits |

@@ -86,14 +86,4 @@ The Auto Master take sends the same private master status broadcasts accepted by
 
 The [Pages workflow](../.github/workflows/pages.yml) runs on pushes to main or manual dispatch. It fetches the pinned libavr32 font files, builds both browser modules and runs the offline Chromium tests. It publishes the tested HTML as `index.html` and selected guides under `docs/`. The WebAssembly build uses a simulated USB interface. Native and AVR32 builds retain the board SDK.
 
-To preview the project subpath after building the harness, install `markdown==3.9` in your Python environment and run
-
-```sh
-mkdir -p build/preview/ttdj
-cp build/harness/TeletypeDJ.html build/preview/ttdj/index.html
-python3 -B tools/build-pages-docs.py --output build/preview/ttdj
-python3 -B tools/check-docs.py --site build/preview/ttdj
-python3 -m http.server --bind 127.0.0.1 --directory build/preview 8000
-```
-
-Open [the local preview](http://127.0.0.1:8000/ttdj/) and use **Docs** in the harness header.
+To build and serve the Pages-shaped local site, run `make docs-preview` from the repository root. It uses the built harness at `build/harness/TeletypeDJ.html`, renders the selected docs pages, checks their generated links, and serves the site at `http://127.0.0.1:8000/`. Open `/docs/` for the documentation index. If the harness file is missing, follow [Getting started](getting-started.md#2-build-the-browser-harness) first. Stop the server with Ctrl-C. Run `make docs` to build and check without serving. See the [Makefile](../Makefile) for the targets.
