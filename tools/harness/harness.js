@@ -9,6 +9,23 @@ const names = {
   transport: "Pause & resume", sweep: "Tempo sweep", steady: "5 min at 127 BPM", test: "Two bars at 120 BPM"
 };
 const $ = id => document.getElementById(id);
+const THEME_KEY = "TeletypeDJ.theme";
+const themeChoice = () => {
+  try {
+    const choice = localStorage.getItem(THEME_KEY);
+    return ["system", "light", "dark"].includes(choice) ? choice : "system";
+  } catch { return "system"; }
+};
+const saveTheme = choice => {
+  try { localStorage.setItem(THEME_KEY, choice); } catch {}
+};
+function applyTheme(choice = themeChoice(), redraw = true) {
+  const dark = choice === "dark" ||
+    (choice === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.body.classList.toggle("dark", dark);
+  $("theme").value = choice;
+  if (redraw) drawTracks();
+}
 const pad = (n, size = 2) => String(n).padStart(size, "0");
 const time = us => pad(Math.floor(us / 60000000)) + ":" + pad(Math.floor(us / 1000000) % 60)
                  + "." + pad(Math.floor(us / 1000) % 1000, 3);
@@ -313,6 +330,11 @@ function paint() {
 }
 
 const LANE = 33;
+function canvasPixels() {
+  const canvas = $("beats"), c = canvas.getContext("2d");
+  return Array.from(new Uint32Array(c.getImageData(0, 0, canvas.width, canvas.height).data.buffer));
+}
+
 function drawTracks() {
   const canvas = $("beats"), width = canvas.clientWidth, height = LANE * 4;
   const scale = devicePixelRatio;
@@ -322,19 +344,21 @@ function drawTracks() {
   }
   const c = canvas.getContext("2d");
   c.setTransform(scale, 0, 0, scale, 0, 0);
+  const styles = getComputedStyle(document.body);
+  const color = name => styles.getPropertyValue(name).trim();
   const selected = lastPlayer;
   for (let i = 0; i < 4; ++i) {
     const y = i * LANE;
-    c.fillStyle = selected === i + 1 && i < 2 ? "#f6efd0" : i < 2 ? "#eeeee9" : "#e5e8df";
+    c.fillStyle = selected === i + 1 && i < 2 ? color("--lane-selected") : color(i < 2 ? "--lane-input" : "--lane-output");
     c.fillRect(0, y, width, LANE);
-    c.fillStyle = "#d5d5cd";
+    c.fillStyle = color("--lane-grid");
     c.fillRect(0, y, width, 1);
     for (let j = 1; j < 10; ++j) c.fillRect(Math.round(j * width / 10), y, 1, LANE);
   }
   for (const e of beatEvents) {
     if (e.player > 2) continue;
     const h = e.position === 1 ? 23 : 12;
-    c.fillStyle = suppressed.has(e) ? "#b9b6ab" : e.player === selected ? "#967026" : "#747d71";
+    c.fillStyle = color(suppressed.has(e) ? "--beat-suppressed" : e.player === selected ? "--beat-selected" : "--beat-input");
     const x = Math.round(e.us / end * width), y = (e.player - 1) * LANE + (LANE - h) / 2;
     c.fillRect(x, y, 1.5, suppressed.has(e) ? 4 : h);
   }
@@ -343,13 +367,13 @@ function drawTracks() {
     if (!mask) continue;
     const fall = edgeLog[i+1]?.[0] ?? tickTime;
     const x = t * 1000 / end * width, w = Math.max(1.5, (fall - t) * 1000 / end * width);
-    c.fillStyle = "#3a6853";
+    c.fillStyle = color("--output-pulse");
     c.fillRect(x, LANE * 2 + 7, w, LANE - 14);
     if (mask & 2) c.fillRect(x, LANE * 3 + 7, w, LANE - 14);
   }
   for (const [us] of take.markers) {
     const x = us / end * width;
-    c.fillStyle = "#936638";
+    c.fillStyle = color("--event-marker");
     c.fillRect(x, 0, 1, height);
     c.fillRect(x - 2, 0, 5, 5);
   }
@@ -526,6 +550,14 @@ function makePanel() {
 }
 
 function startHarness() {
+  applyTheme(undefined, false);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    if (themeChoice() === "system") applyTheme("system");
+  });
+  $("theme").onchange = e => {
+    saveTheme(e.target.value);
+    applyTheme(e.target.value);
+  };
   const generated = document.createElement("optgroup");
   generated.label = "Synthetic Deck Monitor scenarios";
   for (const [value, scenario] of Object.entries(synthetic)) generated.append(new Option(scenario.name, value));

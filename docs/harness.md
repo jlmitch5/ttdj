@@ -22,6 +22,7 @@ Each deck starts with a local Master Tempo setting of **ON**. A star on the OLED
 - Drag the playhead or focus it and use arrows in 100 ms increments. Seeking rebuilds from the start. Deck Monitor replays scripted presses and resets live MT presses, knob turns, manual mute, P2 signal loss and stop overrides. I1 keeps the current knob and resets earlier key previews and live signal loss.
 - Replay speed changes how fast the browser advances virtual time. P2 pitch replaces the scripted P2 fader in a synthetic take, from −6.00% to +6.00% in 0.05% increments. The new grid is replayed to the same time. Original recordings stay fixed.
 - **Drop P2 beats** and **Restore P2 beats** affect future arrivals. **Confirmed stop** chooses between muting new gates while keeping phase and continuing gates. **Mute gates** works independently. **Clear stop latch** overrides a latched stop locally. A subsequent explicit stop can reapply it.
+- **Theme** follows the browser color scheme by default. Light and Dark are explicit choices saved in the browser; System returns control to the browser.
 
 ## OLED and inspection
 

@@ -354,6 +354,28 @@ def browser_controls(page, out):
     page.keyboard.press("Escape")
     page.screenshot(path=out / "harness.png", full_page=True, animations="disabled")
 
+    assert js("localStorage.getItem('TeletypeDJ.theme')") is None
+    assert not js("document.body.classList.contains('dark')")
+    page.select_option("#theme", "dark")
+    assert js("document.body.classList.contains('dark')")
+    assert page.locator("#theme").input_value() == "dark"
+    assert js("localStorage.getItem('TeletypeDJ.theme')") == "dark"
+    before = js("canvasPixels()")
+    page.reload()
+    js = page.evaluate
+    assert js("document.body.classList.contains('dark')")
+    assert page.locator("#theme").input_value() == "dark"
+    assert js("canvasPixels()") == before
+    page.select_option("#theme", "system")
+    page.emulate_media(color_scheme="dark")
+    page.select_option("#theme", "system")
+    assert js("document.body.classList.contains('dark')")
+    assert page.locator("#theme").input_value() == "system"
+    page.screenshot(path=out / "harness-dark.png", full_page=True, animations="disabled")
+    page.emulate_media(color_scheme="light")
+    page.select_option("#theme", "system")
+    assert not js("document.body.classList.contains('dark')")
+
     page.set_viewport_size({"width":380,"height":720})
     page.locator("#oled").scroll_into_view_if_needed()
     assert "P2 · Musical key · Bm" in hover_field(page,74,36)
