@@ -23,7 +23,7 @@ def sha256(path: Path) -> str:
 
 
 def write_text(path: Path, text: str) -> None:
-    path.write_text(text, encoding="ascii", newline="\n")
+    path.write_text(text, encoding="utf-8", newline="\n")
 
 
 def add_zip_file(archive: zipfile.ZipFile, path: Path, name: str, mode: int) -> None:
@@ -102,8 +102,28 @@ https://github.com/jlmitch5/ttdj/tree/main/THIRD_PARTY.md
 """
 
 
+def changelog_section(version: str) -> str:
+    """Return the matching top-level changelog section, without its heading."""
+    marker = f"## {version} "
+    lines = (Path(__file__).resolve().parent.parent / "CHANGELOG.md").read_text(
+        encoding="utf-8"
+    ).splitlines()
+    start = next((i for i, line in enumerate(lines) if line.startswith(marker)), None)
+    if start is None:
+        raise SystemExit(f"missing CHANGELOG.md section {version!r}")
+    if start == 0:
+        raise SystemExit(f"CHANGELOG.md section {version!r} must follow the title")
+    end = next(
+        (i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")),
+        len(lines),
+    )
+    return "\n".join(lines[start + 1 : end]).strip()
+
+
 def release_notes(version: str, revision: str, hex_digest: str) -> str:
     return f"""# TeletypeDJ Deck Monitor {version}
+
+{changelog_section(version)}
 
 Built from [`{revision}`](https://github.com/jlmitch5/ttdj/tree/{revision}) with
 [Multipass `6616e9d`](https://github.com/scanner-darkly/multipass/tree/6616e9d1fe5c523958625b69e1f32a3f6c46466c),

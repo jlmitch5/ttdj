@@ -50,3 +50,4 @@ For an AVR32 application image, use the fresh-export, test, build and audit sequ
 - Reuse those homes. A new durable guide needs a distinct purpose and an entry in [the documentation index](docs/README.md) in the same change.
 - Save all TeletypeDJ plans directly in `plans/<YYYYMMDD-HHMMSS>-<descriptive-name>.md`. Update [the planning index](plans/README.md) when creating or superseding a plan. Keep one canonical repository copy; update the existing plan for revisions to the same work.
 - Pushes to `main` can publish Pages. Do not push, deploy or publish without explicit authorization.
+- Update [the changelog](CHANGELOG.md) whenever behavior, documentation, tooling or verified evidence changes. Add a `## vX.Y — YYYY-MM-DD` section for a release revision; keep the newest section first and record hardware evidence separately from build-lineage claims. The firmware release workflow must use that section as its GitHub Release body.
