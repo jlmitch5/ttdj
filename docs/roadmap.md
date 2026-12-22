@@ -6,11 +6,11 @@ The [bench log](bench-log.md) records the hardware trials. The [test data guide]
 
 The offline Deck Monitor and I1 comparison is running in the [browser harness](harness.md). These checks still matter before playing a set.
 
-- [ ] **Check USB power at startup.** Confirm the installed image and measure USB voltage with the port empty across cold starts. Keep the adapter disconnected on unresolved warnings or suspect power. The cause of the earlier `ERR VBUS 1` remains unknown.
+- [ ] **Check USB power at startup.** The checkpoint 4 installation retained repeated VBUS warnings across an adapter attach and no meter was available. Measure USB voltage with the port empty across cold starts. Keep the adapter disconnected on unresolved warnings or suspect power.
 - [x] **Keep the screen live.** [I1’s passive Apollo takes](bench-log.md#stage-8b--i1-trigger-timing) kept every beat interval within 0.70 ms of the Mac’s send spacing at both tempos. The OLED updated automatically.
 - [x] **Record one two-way exchange per tempo.** [Both 32-bar takes](bench-log.md#stage-8b--trigger-timing-during-one-exchange) captured every beat and downbeat. The OLED resumed updating during each exchange.
 - [ ] **Check sustained two-way timing once repeated sends are available.** Use an independent packet timing reference, especially at 120 BPM. Include the first interval. Compare passive operation with repeated requests, replies and timeouts while the OLED stays live. Count missing and extra pulses.
-- [x] **Measure TR1 against XZ audio.** [All 256 measured triggers](bench-log.md#stage-8b--deck-2-audio-alignment) preceded their clicks. The timing varied more at 127 BPM.
+- [x] **Measure TR1 against XZ audio.** The installed [Deck Monitor checkpoint 4 takes](bench-log.md#2026-12-22--deck-monitor-checkpoint-4-installed-and-aligned) paired all 128 beats at both 120 and 127 BPM and sustained 291 rises near 250 BPM. The historical I1 result remains a comparison only.
 - [ ] **Check the audible result.** [Record the deck click and a triggered modular hit together](clock-reliability.md#1-measure-what-you-hear) to include the voice’s attack time.
 - [ ] **Play a full set through Teletype.** Record both trigger outputs with both decks playing, switch P1 → P2 → P1, pause, cue, loop and sweep tempo. Check for missing and double hits. The [six XZ captures](test-data.md#clock-replay) measured incoming packets only.
 - [ ] **Test recovery.** Pull Ethernet and USB separately during playback. Also interrupt a USB send. The earlier unplug happened while waiting for a reply. Check for low gates, a clean restart without a burst, and a successful next exchange.

@@ -8,7 +8,7 @@ Plans preserve dated proposals and stop points. They do not supersede current do
 
 | Plan | Status | Outcome or successor |
 | --- | --- | --- |
-| [Deck Monitor clock, outputs and pitch](20261220-072939-teletype-dj-deck-monitor-clock-outputs-and-pitch.md) | Active · 2026-12-20 | Establish electrical timing, fix WIDE/slow limits, recheck VBUS, then evaluate Run/TR4 and pitch. |
+| [Deck Monitor clock, outputs and pitch](20261220-072939-teletype-dj-deck-monitor-clock-outputs-and-pitch.md) | Active · updated 2026-12-22 | Completed checkpoints 1–4 for steady audio timing; continue with handoff/WIDE/slow cases, Run/TR4 and pitch. |
 | [Deck Monitor release packaging](20261220-112011-deck-monitor-release-packaging.md) | Active · 2026-12-20 | Add audited `v0.1` HEX and ZIP assets through GitHub Releases and link them from the docs. |
 
 ## 2026-12-19

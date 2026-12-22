@@ -12,6 +12,7 @@ All paths below are relative to the repository root. The [public replay CSV](../
 | [What do we know about keys?](#track-keys) | `build/key/bench/relay.log` and [recorded key fixture](../tests/xz-key.h) | XDJ-XZ, Mac helper and Teletype |
 | [Which firmware and tests produced these results?](#firmware-and-regressions) | [Bench log](bench-log.md) and [host tests](../tests/host.c) | Build, simulation and device readback evidence |
 | [How did Deck Monitor handle WIDE moves and startup VBUS?](bench-log.md#2026-12-21--offline-deck-monitor-clock-and-vbus) | `build/offline-steps-1-3.4zTQ4O6N/` | Native C, offline Chromium and AVR32 image audit |
+| [How does the installed clock align with XZ audio?](bench-log.md#2026-12-22--deck-monitor-checkpoint-4-installed-and-aligned) | `build/deck-monitor-audio.94zF7J/` | XDJ-XZ → Teletype, TR1 and XZ master → Apollo 1/3 |
 | [What did the rack show after a power cycle?](bench-log.md#2026-12-21--rack-startup-observation) | Bench log | Owner-reported Deck Monitor OLED |
 
 **Keep the local evidence.** [Git ignores `build/`](../.gitignore). A fresh clone includes the replay fixture. It omits audio, raw network logs, generated reports, local analysis scripts and firmware snapshots. The clock ZIP covers the six replay takes only. Preserve the other directories separately if moving machines. Stock recovery files live outside the checkout. The [roadmap](roadmap.md#whats-left-on-the-bench) lists remaining hardware and app work.
@@ -66,7 +67,9 @@ H1 changed display behavior during an exchange. I1 kept the screen live througho
 
 ## Audio alignment
 
-`build/alignment/clicks/` holds the 120 and 127 BPM WAVs. Each has 160 bars with an accented beat 1 and the first click at 1.000 s. For each tempo, `build/alignment/` contains a 70-second `*-take.f32` recording, per-beat `*-take.csv`, summary and `*-verify.txt`. The [analysis](bench-log.md#stage-8b--deck-2-audio-alignment) uses 32 complete bars per tempo.
+`build/alignment/clicks/` holds the 120 and 127 BPM WAVs. Each has 160 bars with an accented beat 1 and the first click at 1.000 s. For each tempo, `build/alignment/` contains a 70-second `*-take.f32` recording, per-beat `*-take.csv`, summary and `*-verify.txt`. The historical [I1 analysis](bench-log.md#stage-8b--deck-2-audio-alignment) uses 32 complete bars per tempo.
+
+The verified checkpoint 4 Deck Monitor takes are in `build/deck-monitor-audio.94zF7J/`. Each full recording contains 3,087,000 continuous stereo frames at 44.1 kHz. The 120 and 127 BPM takes each paired 128 TR1 and XZ clicks with no missing or extra hits. The fast take recorded 291 TR1 rises at a 240 ms median interval. See [the checkpoint 4 entry](bench-log.md#2026-12-22--deck-monitor-checkpoint-4-installed-and-aligned) for both detector methods and their limits.
 
 The Apollo recorded TR1 and XZ master left together at 44.1 kHz. Negative offsets mean TR1 led the click. Median offsets were **−15.66 ms at 120** and **−13.75 ms at 127**, with 95th percentile deviations from those medians of 0.72 and 6.29 ms. All 256 triggers were early. The report’s delay slider previews a constant offset. A real percussion voice adds attack time. Measure that voice before choosing compensation. The separate packet takes cannot be matched to individual audio clicks.
 

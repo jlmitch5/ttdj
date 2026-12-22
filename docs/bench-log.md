@@ -483,3 +483,20 @@ The AVR32 application audit passed. The tested diff, checksums, application imag
 ## 2026-12-21 · Rack startup observation
 
 The owner power-cycled the rack with Teletype’s USB port empty and reported `USB LOST / WAIT` on the Deck Monitor OLED. They saw no VBUS-specific message. The last verified installation was the manual MT build. The OLED text leaves the exact installed revision unverified. The no-load voltage check is pending a USB voltage meter.
+
+
+## 2026-12-22 · Deck Monitor checkpoint 4 installed and aligned
+
+The owner authorized installation of the audited checkpoint 1–3 application image. The sole DFU target reported family `0x20`, product `0x02` and bootloader `0x03`. Its fresh pre-erase read matched the last verified manual-MT readback. The candidate matched SHA-256 `e511afd22c5b90cc6292ecb0001c09bf8373768afeb371061126d83a3330c5cf` immediately before erase. dfu-programmer erased the application and settings, programmed 0x8000 bytes with bootloader protection, and validated the image. The independent readback matched all 516,096 non-bootloader bytes, including erased gaps, with SHA-256 `e656b3b070e91bbd3462bf69256d8322bf2a72d80dda7c94718171f0955039b0`; bootloader version remained `0x03`. Local evidence is under `build/step4-precheck/` and `build/step4-install/`. No USB voltage measurement was performed.
+
+With the full-speed CDC-ECM adapter attached, the owner first observed `VBUS LOST` and then `VBUS REPEATED`. Reenumeration restored reception. The display and clock stayed usable; the warning is retained for that boot session. Starting the older `--master` relay reproduced loss of key and track fields while tempo still worked. Restarting one `key-bridge --monitor en7` instance restored Auto Master, transport, track identity and analyzed key display. The relay was on the verified isolated wired interface.
+
+The owner reported two 32-bar audio takes plus a fast-playback take. Each Apollo capture recorded 3,087,000 continuous stereo frames at 44,100 Hz and exactly 24,696,000 bytes. TR1 used Quadratt A into Apollo LINE 1 and XZ MASTER L into LINE 3, with monitoring muted. Local recordings, CSVs, summaries and independent checks are under `build/deck-monitor-audio.94zF7J/`.
+
+| Take | Result |
+| --- | --- |
+| 120 BPM | 128/128 paired TR1/click detections, no missing or extra hits. Threshold-edge median offset **−21.94 ms**, p95 deviation **0.71 ms**, worst **1.55 ms**, fitted drift **−0.29 ms**. Independent slope/first-burst median **−16.53 ms**, p95 **0.73 ms**. |
+| 127 BPM | 128/128 paired detections, no missing or extra hits. Threshold-edge median offset **−19.91 ms**, p95 deviation **3.38 ms**, worst **4.49 ms**, fitted drift **−6.29 ms**. Independent slope/first-burst median **−14.65 ms**, p95 **6.29 ms**. |
+| Accelerated playback near 250 BPM | 291 TR1 transient rises over 69.72 s. Median interval **240.000 ms**, range **238.889–242.222 ms**, implied **250.000 BPM**, with no interval outside a ±5 ms window. The noisier XZ reference channel prevented a paired edge-offset score. |
+
+These takes satisfy checkpoint 4’s steady 120 and 127 BPM gate-versus-audio requirement. They do not score handoffs, WIDE ramps, slow playback, TR2 against audio, a triggered voice attack, or sustained 250 BPM traffic. A separate audio-triggered voice remains unmeasured. The empty-port voltage check was skipped because no meter was available.

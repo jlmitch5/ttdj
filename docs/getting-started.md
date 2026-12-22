@@ -89,3 +89,36 @@ The local allowlist lives in ignored `build/bench-macs.txt`. Its only line conta
 ```
 
 Do not commit this file, your generated frames or logs. The [Stage 8B bench notes](stage-8b-bench.md) cover the original diagnostic protocol. The harness, host tests and frame decoder do not need this file. No bench tool needs to run for normal development.
+
+### Apollo capture when Core Audio shows zero devices
+
+**Verify from the logged-in Mac before restarting anything.** On this bench, the same recorder returned `UA Thunderbolt unavailable failed (-1)` in a sandboxed shell and immediately found `Universal Audio Thunderbolt` at 44,100 Hz outside it. The sandboxed `system_profiler SPAudioDataType` also returned an empty `Devices:` list. The recorder error means that process could not find the exact device name. It does not give a device count. A running UA Mixer Engine establishes only that the process is running.
+
+1. Open **Audio MIDI Setup → Window → Show Audio Devices** in the logged-in desktop session. Run `system_profiler SPAudioDataType` in a normal local Terminal and compare its output with the agent shell. Keep the full device list local. [Apple’s Audio Devices window guide](https://support.apple.com/guide/audio-midi-setup/audio-devices-window-ams1010/mac)
+2. **Apollo and other devices are visible on the desktop.** Run the recorder probe and capture from that same logged-in session. If GLM’s shell is sandboxed, use a permitted host execution tool or have the operator run the commands in local Terminal. If the desktop lists Apollo under a different name or rate, record what it shows. The current recorder requires the exact name `Universal Audio Thunderbolt` and 44,100 Hz. If the probe passes but capture cannot open the input or records silence, check **System Settings → Privacy & Security → Microphone** for the app launching the recorder, then check input routing and levels. [Apple’s audio input permissions guide](https://support.apple.com/en-us/102071)
+3. **Only Apollo is missing on the desktop.** Check whether Apollo is listed in **System Information → Thunderbolt/USB4**. If absent there, have the operator check power, the correct Thunderbolt cable/adapter and a direct Mac connection. If present there but absent from Audio Devices, check the installed UAD version against the Mac’s macOS version and verify the required UA approvals and background items. [UA connection troubleshooting](https://help.uaudio.com/hc/en-us/articles/115004340706-Troubleshooting-No-Devices-Found-and-Other-Connection-Issues) · [UA macOS driver setup](https://help.uaudio.com/hc/en-us/articles/360057137692-Installing-the-macOS-Driver-for-Apollo-Satellite-UAD-DSP-Devices)
+4. **The desktop also shows zero devices, including built-ins.** Save the time, macOS and UAD versions, device-list result and exact probe error before recovery. Have the operator save their work and restart the Mac once with **Reopen windows when logging back in** unchecked. At login, keep DAWs and other audio clients closed for the first check and leave the UA background services enabled. Verify that the built-ins and Apollo are back before attempting a level take. If the list empties again, stop the timing run and record what preceded the disappearance. Keep `coreaudiod` restarts, driver reinstalls and hardware resets out of the capture retry loop. [Apple’s restart instructions](https://support.apple.com/guide/mac-help/mchlp2522/mac)
+
+#### Resume the timing take
+
+Verify the installed firmware and bench setup before assigning timing results to Deck Monitor. For TR1 versus XDJ-XZ audio, use the [attenuated LINE 1 and XZ LINE 3 setup](bench-log.md#stage-8b--deck-2-audio-alignment) with monitoring muted. If Auto Master or relay metadata is part of the test, restart the [monitor relay](pro-dj-link.md#auto-master) only after verifying the isolated wired interface and authorization. For an audio-only retry with a healthy relay, leave it running.
+
+From the repo root in local Terminal, build and probe the recorder, then run a short level take during playback. A passing probe checks device discovery, rate and the reported channel labels. The level take checks that the stream actually opens and carries both signals.
+
+```sh
+capture_dir=$(mktemp -d build/deck-monitor-audio.XXXXXX) &&
+clang -Wall -Wextra -Werror tools/trigger-capture.c \
+  -framework AudioUnit -framework CoreAudio -framework CoreFoundation \
+  -o "$capture_dir/capture" &&
+"$capture_dir/capture" --probe-1-3 &&
+"$capture_dir/capture" --capture-1-3 8 "$capture_dir/level.f32"
+```
+
+Check the level take for clean, unclipped TR1 pulses and XZ clicks on their respective channels. Then run the full take in the same Terminal with steady playback. This example is for 120 BPM. Use a fresh filename for every take.
+
+```sh
+"$capture_dir/capture" --capture-1-3 70 "$capture_dir/120-take.f32" &&
+test "$(stat -f %z "$capture_dir/120-take.f32")" -eq 24696000
+```
+
+Expect `Saved 3087000 continuous stereo frames` and 24,696,000 bytes. `CAPTURE READY` means frames have started arriving. A start error, render failure, discontinuity or incomplete recording invalidates the take. For TR1 versus TR2 on LINE 1/2, use `--probe` and `--capture`. Score the accepted take against the expected beat grid before reporting timing.

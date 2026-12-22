@@ -23,7 +23,7 @@ This index is the front door for durable documentation. Routine operation appear
 | [Bench log](bench-log.md) | Dated evidence log | you need a physical observation, installed-image history or a deep link to a specific bench run. |
 | [Clock reliability](clock-reliability.md) | Current measurement method | you are designing or reviewing an audible or electrical timing test. |
 
-The last logged hardware image is the Deck Monitor build with local Master Tempo, recorded on **2026-12-19** in [the bench log](bench-log.md#deck-monitor-and-local-master-tempo). Its electrical timing has not been measured. Earlier Apollo/I1 timing results are comparisons only.
+The last verified hardware image is the checkpoint 4 Deck Monitor build, recorded on **2026-12-22** in [the bench log](bench-log.md#2026-12-22--deck-monitor-checkpoint-4-installed-and-aligned). It passed 120, 127 and accelerated ≈250 BPM audio-aligned TR1 checks. A USB voltage meter was not available. Earlier Apollo/I1 timing results are comparisons only.
 
 ## Design background
 

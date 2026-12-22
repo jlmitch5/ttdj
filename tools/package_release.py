@@ -129,9 +129,12 @@ application-only HEX. Never flash the raw `multipass_tt.hex` build artifact.
 
 GitHub Actions runs the Deck Monitor native tests, builds with
 `-DTTDJ_DECK_MONITOR`, and audits the ELF, boot entry, linked symbols, RAM
-layout, Intel HEX records and reserved flash regions before packaging. The
-release does not add new hardware evidence. Physical timing and VBUS behavior
-remain measured separately in the project documentation.
+layout, Intel HEX records and reserved flash regions before packaging.
+
+Hardware evidence is documented separately. This release records the audited
+build lineage, not a claim that every uploaded artifact was bench tested. See
+the project documentation for measured image behavior, including TR1-to-audio
+alignment, and known unmeasured conditions such as USB voltage.
 
 ## Licensing
 
