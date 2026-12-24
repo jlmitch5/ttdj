@@ -17,6 +17,7 @@ uint32_t advance(uint32_t target);
 const uint32_t *clock_data(void);
 const uint32_t *deck_data(unsigned p);
 const uint32_t *pitch_data(void);
+const uint16_t *cv_data(void);
 const uint32_t *request_data(void);
 const void *edge_data(void);
 unsigned read_edge_count(void);
@@ -168,18 +169,19 @@ static void manual_mt(void)
     advance(4);
     assert(front() == 2 && pins() == 3 && deck_data(1)[35] && !deck_data(2)[35]);
     assert(deck_data(2)[17] == KEY_UNKNOWN && deck_data(2)[36]);
-    assert(pitch_data()[0] == 0 && (int32_t)pitch_data()[1] == -14 && pitch_data()[4]);
+    assert(pitch_data()[0] == 0 && (int32_t)pitch_data()[1] == -14 && pitch_data()[6]);
     advance(500);
     deliver(2,1);
     ++s.sequence;
     ++s.identity.track;
     encode_deck(deck_payload_data(), &s);
     assert(deck_signal());
-    advance(864);
-    assert(!deck_data(2)[35] && !pitch_data()[4] && pitch_data()[2] == 0);
+    advance(864); sample();
+    assert(!deck_data(2)[35] && pitch_data()[6] && pitch_data()[2] == 0);
+    assert(cv_data()[0] == 4913);
     advance(1000);
     deliver(2,2);
-    advance(1260);
+    advance(1260); sample();
     assert(!deck_data(2)[5] && !deck_data(2)[35] && pitch_data()[0] == KEY_UNKNOWN);
     set_link(0); set_link(1);
     assert(!deck_data(2)[35] && !deck_data(2)[5]);
@@ -196,7 +198,7 @@ static void manual_mt(void)
     assert(!front());
     master_pair(MON_MASTER_NO_GRID,MON_MASTER_OTHER,0,4);
     assert(!clock_data()[16] && front() == 1 && deck_data(1)[35]);
-    advance(2010);
+    advance(2010); sample();
     assert(!front() && deck_data(1)[35] && deck_data(2)[35]);
     assert(read_edge_count() == 10 && !pins() && !clock_data()[10]);
     const uint32_t (*edges)[2] = edge_data();
@@ -207,6 +209,34 @@ static void manual_mt(void)
     puts("PASS local MT debounce, deck selection, Auto handoffs, pitch glide, track change, expiry, reconnect and continuous gates");
 }
 
+static void cv1_reference(void)
+{
+    boot_at(3072, 0x7fffff00);
+    assert(!cv_nonzero());
+    status(2, 11, 1, 2, 1, MON_PLAY, 7, 0, 1, 0x100000, 0, -1, 0, 0);
+    uint32_t r[8];
+    memcpy(r, request_data(), sizeof r);
+    answer(r, 9); // A minor, emitted at the A4 CV reference.
+    sample();
+    assert(pitch_data()[6] && cv_data()[0] == 6143);
+    assert(!cv_data()[1] && !cv_data()[2] && !cv_data()[3]);
+    status(2, 11, 1, 2, 1, MON_PLAY, 7, 0, 0, 0x100000, 0, -1, 0, 0);
+    sample();
+    // MT off at unity keeps the analyzed pitch-class voltage.
+    assert(pitch_data()[6] && cv_data()[0] == 6143);
+    status(2, 11, 1, 2, 1, MON_PLAY, 7, 0, 0, 0x10820d, 0, -1, 0, 0);
+    sample();
+    assert(pitch_data()[0] == 10 && (int32_t)pitch_data()[1] == -46);
+    assert(pitch_data()[6] && cv_data()[0] == 6273);
+    status(2, 11, 1, 2, 1, MON_PLAY, 7, 0, 1, 0x10820d, 0, -1, 0, 0);
+    sample();
+    assert(pitch_data()[0] == 9 && pitch_data()[6] && cv_data()[0] == 6143);
+    status(2, 11, 1, 2, 1, MON_PLAY, 7, 0, 0, 0, 0, -1, 0, 0);
+    sample();
+    assert(!pitch_data()[6] && !cv_nonzero());
+    puts("PASS CV1 A4 reference: startup and invalid data low, MT-off unity and +6% held, CV2-4 low");
+}
+
 static void key_reference(void)
 {
     boot_at(3072, 0x7fffff00);
@@ -214,21 +244,26 @@ static void key_reference(void)
     uint32_t r[8];
     memcpy(r,request_data(),sizeof r);
     answer(r,11);
-    assert(pitch_data()[0] == 11 && pitch_data()[2] == 11 && !pitch_data()[4]);
+    sample();
+    assert(pitch_data()[0] == 11 && pitch_data()[2] == 11 &&
+           pitch_data()[4] == 0 && pitch_data()[6]);
     status(2,11,1,2,1,MON_PLAY,7,0,0,0x10d0e5,0,-1,0,0);
+    sample();
     assert(pitch_data()[0] == 0 && (int32_t)pitch_data()[1] == -14 &&
-           pitch_data()[2] == 11 && pitch_data()[4]);
-    advance(450);
-    assert(pitch_data()[2] == 11 && pitch_data()[3] == 45 && pitch_data()[4]);
+           pitch_data()[2] == 11 && pitch_data()[4] && pitch_data()[6]);
+    advance(450); sample();
+    assert(pitch_data()[2] == 11 && pitch_data()[3] == 45 &&
+           pitch_data()[4] && pitch_data()[6]);
     status(2,11,1,2,1,MON_PLAY,7,0,0,0x10d0e5,450,-1,0,0);
-    advance(860);
-    assert(pitch_data()[2] == 0 && (int32_t)pitch_data()[3] == -14 && !pitch_data()[4]);
+    advance(860); sample();
+    assert(pitch_data()[2] == 0 && (int32_t)pitch_data()[3] == -14 &&
+           !pitch_data()[4] && pitch_data()[6]);
     status(2,11,1,2,1,MON_PLAY,7,0,0,0,860,-1,0,0);
-    assert(pitch_data()[0] == KEY_UNKNOWN && pitch_data()[2] == KEY_UNKNOWN);
+    sample();
+    assert(pitch_data()[0] == KEY_UNKNOWN && pitch_data()[2] == KEY_UNKNOWN && !pitch_data()[6]);
     assert(!read_edge_count() && !pins());
     puts("PASS selected key evidence, 100 cents/sec pitch glide across timer wrap and no gates");
 }
-
 static void lock_recovery(void)
 {
     boot_at(3072, 0);
@@ -619,6 +654,10 @@ int main(int argc, char **argv)
     }
     if (argc == 2 && !strcmp(argv[1],"--key-reference")) {
         key_reference();
+        return 0;
+    }
+    if (argc == 2 && !strcmp(argv[1],"--cv1-reference")) {
+        cv1_reference();
         return 0;
     }
     if (argc == 2 && !strcmp(argv[1],"--lock-recovery")) {

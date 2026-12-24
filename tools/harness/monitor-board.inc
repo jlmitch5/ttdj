@@ -39,6 +39,7 @@ static void render(void)
 }
 
 static bool run_output_probe_enabled;
+static void cv_output_sync(void);
 
 static void run_output_sync(void)
 {
@@ -51,6 +52,7 @@ API(run_output_probe) void run_output_probe(unsigned enabled)
 {
     run_output_probe_enabled = enabled != 0;
     if (run_output_probe_enabled) run_output_sync();
+    cv_output_sync();
 }
 
 API(sample) void sample(void)
@@ -62,6 +64,7 @@ API(sample) void sample(void)
     render();
     if (draw_enabled) while (monitor_oled_step()) {}
     run_output_sync();
+    cv_output_sync();
 }
 
 API(link) void set_link(unsigned up)
@@ -107,6 +110,22 @@ API(vbus_data) const uint32_t *vbus_data(void)
 }
 
 API(cv_nonzero) unsigned cv_nonzero(void) { return cv[0] | cv[1] | cv[2] | cv[3]; }
+API(cv_data) const uint16_t *cv_data(void) { return cv; }
+
+#ifdef __wasm__
+API(monitor_cv_set) void monitor_cv_set(unsigned key, int cents)
+{
+    mon_pitch p = {.target=key, .target_cents=cents, .visible=key < 24};
+    dac_set_value_noslew(0, monitor_cv1_code(&p));
+}
+#endif
+
+static void cv_output_sync(void)
+{
+    mon_snapshot snapshot;
+    monitor_snapshot(&snapshot, now);
+    dac_set_value_noslew(0, monitor_cv1_code(&snapshot.pitch));
+}
 
 API(boot_empty) void boot_empty(uint16_t adc, uint32_t offset)
 {
@@ -202,6 +221,7 @@ API(status) void status(unsigned p, unsigned load, unsigned source, unsigned slo
     monitor_status(p, &s, (now - age) & MON_TIME_MASK);
     monitor_service(now);
     run_output_sync();
+    cv_output_sync();
 }
 
 API(request_data) const uint32_t *request_data(void)
@@ -260,7 +280,7 @@ API(clock_data) const uint32_t *clock_data(void)
 
 API(pitch_data) const uint32_t *pitch_data(void)
 {
-    static uint32_t words[6];
+    static uint32_t words[7];
     monitor_snapshot(&view, now);
     words[0] = view.pitch.target;
     words[1] = view.pitch.target_cents;
@@ -268,6 +288,7 @@ API(pitch_data) const uint32_t *pitch_data(void)
     words[3] = view.pitch.tracked_cents;
     words[4] = view.pitch.slewing;
     words[5] = view.pitch.mt;
+    words[6] = view.pitch.visible;
     return words;
 }
 

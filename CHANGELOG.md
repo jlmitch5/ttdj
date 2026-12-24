@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — 2026-12-24
+
+- Added CV1 output for the selected musical-key reference using the Doepfer A-110 range-zero convention: C1 is 0 V, so C4 is 3.000 V and A4 is 3.750 V. With Master Tempo on, CV1 holds the analyzed key; with MT off, the existing varispeed key/cents estimate represents the sounding pitch. CV2–CV4 remain low, and missing, stale, or invalid key data drives CV1 to 0 V without wrapping out-of-range codes.
+- Added native and browser regression coverage for the actual DAC update path, startup/invalid-data behavior, MT-on/off unity, and +6% speed handling, while checking that CV output changes do not affect TR1–TR3 timing.
+
 ## v0.3 — 2026-12-23
 
 ### Firmware and clock

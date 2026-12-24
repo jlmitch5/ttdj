@@ -26,6 +26,7 @@ if [[ ${2:-} == --deck-monitor ]]; then
     "$tree/test-monitor" < "$tree/monitor-beats.bin"
     "$tree/test-monitor" --auto-master < "$tree/monitor-beats.bin"
     "$tree/test-monitor" --key-reference < "$tree/monitor-beats.bin"
+    "$tree/test-monitor" --cv1-reference < "$tree/monitor-beats.bin"
     "$tree/test-monitor" --lock-recovery < "$tree/monitor-beats.bin"
     "$tree/test-monitor" --deck-relay < "$tree/monitor-beats.bin"
     "$tree/test-monitor" --manual-mt < "$tree/monitor-beats.bin"

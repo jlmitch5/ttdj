@@ -54,8 +54,13 @@ typedef struct {
 typedef struct {
     uint8_t target, tracked, mt;
     int8_t target_cents, tracked_cents;
+    bool visible;
     bool slewing;
 } mon_pitch;
+
+// CV1 uses the Doepfer A-110 range-zero convention: 0 V is C1
+// (32.703 Hz), so C4 is 3.000 V and A4 is 3.750 V.
+uint16_t monitor_cv1_code(const mon_pitch *pitch);
 
 enum { VBUS_OK, VBUS_PENDING, VBUS_LOW, VBUS_REPEATED, VBUS_LOST, VBUS_UNKNOWN };
 typedef struct {

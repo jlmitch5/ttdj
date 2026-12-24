@@ -266,18 +266,31 @@ static void pitch_follow(uint32_t now)
     pitch.cents = cents;
 }
 
+uint16_t monitor_cv1_code(const mon_pitch *p)
+{
+    if (!p->visible || p->target >= 24 || p->target_cents < -50 ||
+        p->target_cents > 50) return 0;
+    // 1 V/octave is 83.333 mV/semitone and one cent is 0.8333 mV.
+    // Work in tenths of a millivolt to preserve the fractional semitone
+    // before quantizing to the driver's 16383-count 10 V range.
+    int32_t millivolts_x10 = 30000 + (int32_t)(p->target % 12) * 833 +
+        (int32_t)p->target_cents * 10 / 12;
+    if (millivolts_x10 < 0) return 0;
+    return ((uint32_t)millivolts_x10 * 16383u + 5000u) / 100000u;
+}
+
 static mon_pitch pitch_snapshot(uint32_t now)
 {
     if (!pitch.visible) return (mon_pitch){.target=KEY_UNKNOWN, .tracked=KEY_UNKNOWN, .mt=KEY_UNKNOWN};
     int current = interpolated_pitch(now);
     if (current == pitch.start + pitch.delta)
         return (mon_pitch){.target=pitch.target, .target_cents=pitch.cents, .mt=pitch.mt,
-            .tracked=pitch.target, .tracked_cents=pitch.cents};
+            .tracked=pitch.target, .tracked_cents=pitch.cents, .visible=true};
     int normalized = (current + KEY_OCTAVE) % KEY_OCTAVE;
     int nearest = (normalized + KEY_SEMITONE / 2) / KEY_SEMITONE;
     return (mon_pitch){.target=pitch.target, .target_cents=pitch.cents, .mt=pitch.mt,
         .tracked=pitch.mode + nearest % 12, .tracked_cents=normalized - nearest * KEY_SEMITONE,
-        .slewing=true};
+        .visible=true, .slewing=true};
 }
 
 void monitor_invalid(unsigned player)

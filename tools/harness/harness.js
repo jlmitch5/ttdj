@@ -64,8 +64,8 @@ function deck(p) {
     effectiveMt,localMt};
 }
 function rackPitch() {
-  const [target,targetCents,tracked,trackedCents,slewing,mt] = words(board.pitch_data(), 6);
-  return {target,targetCents:asSigned(targetCents),tracked,trackedCents:asSigned(trackedCents),slewing,mt};
+  const [target,targetCents,tracked,trackedCents,slewing,mt,visible] = words(board.pitch_data(), 7);
+  return {target,targetCents:asSigned(targetCents),tracked,trackedCents:asSigned(trackedCents),slewing,mt,visible};
 }
 function player() { return monitorMode() ? rack().player : board.player(); }
 function cString(ptr, size = 22) {

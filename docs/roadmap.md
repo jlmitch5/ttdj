@@ -17,7 +17,7 @@ The offline Deck Monitor and I1 comparison is running in the [browser harness](h
 
 **As the app comes together**
 
-- [ ] **Tune and play both parts.** Verify CV1 pitch across octaves and pitch settling before the gate. Cue, fade and mute percussion on CH 3 and melody on CH 4 independently. Change decks and bring in the new melody on beat 1 without interrupting percussion.
+- [ ] **Tune and play both parts.** Measure CV1 across octaves and semitones and verify oscillator tracking and settling with the proposed range-zero offset. Then cue, fade and mute percussion on CH 3 and melody on CH 4 independently. Change decks and bring in the new melody on beat 1 without interrupting percussion.
 - [ ] **Verify automatic keys with the Mac unplugged.** Check two known keys, both decks and P2 loading from P1’s media. Unload, swap media and reconnect. Check that stale keys clear. Compare 32 bars at both tempos during lookups and timeouts against passive timing.
 
 ## What’s left to build
@@ -28,7 +28,7 @@ The [original patch](patch.md) has two independent voices. A manually selected k
 | --- | --- |
 | [Clock](clock-reliability.md) | Deck Monitor holds phase through dropouts and slews during handoffs. Measure its physical outputs during a full two-deck set and decide how to handle explicit stops. |
 | Percussion on CH 3 | Turn the selected beat into a playable rhythm with density and mute controls. Keep a straight quarter-note option. |
-| Melody on CH 4 | Add manual root, scale, register and density. Drive calibrated 1 V/oct pitch on CV1 and a separate gate. Decide where to put the downbeat if TR2 becomes the melody gate. Today TR2 marks beat 1 and CV stays at zero. |
+| Melody on CH 4 | Add manual root, scale, register and density and a separate gate. Decide where to put the downbeat if TR2 becomes the melody gate. CV1 now follows the selected key and MT-off sounding pitch; hardware voltage, oscillator tracking and settling remain unmeasured. |
 | Performance controls | The knob selects a deck and the button toggles local MT. Add part controls. Keep clock selection separate from key preview. Let the performer confirm a key change for the next bar. Show lost signal and unknown keys clearly. |
 | [Standalone lookup](bidirectional-ethernet.md) | Make repeated USB sends reliable alongside reception. Add IPv4 and bounded UDP/TCP handling (Stage 9), safe player presence and deck status (10), then read the analyzed key from the media source (11). Reject stale replies and keep the clock and manual key usable on failure. |
 

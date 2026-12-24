@@ -50,6 +50,7 @@ static bool sim_vbus_high = true, sim_host_mode = true;
 #define Is_otg_vbus_high() sim_vbus_high
 #define Is_otg_id_host() sim_host_mode
 #define init_dacs() memset(cv, 0, sizeof cv)
+#define dac_set_value_noslew(n,v) (cv[n] = (v))
 #else
 #define init_dacs()
 #endif

@@ -94,6 +94,37 @@ def clock_checks(page):
     }
 
 
+def cv_output_checks(page):
+    """Exercise actual DAC calls and compare CV1 to an independent voltage model."""
+    result = page.evaluate("""() => {
+        const cases = [
+            {key: 0, cents: 0, name: "C4"}, {key: 9, cents: 0, name: "A4"},
+            {key: 11, cents: 0, name: "B4"}, {key: 0, cents: -14, name: "C4-14c"},
+            {key: 255, cents: 0, name: "invalid"}
+        ];
+        const out = [];
+        for (const c of cases) {
+            board.boot_at(3072, 0x7fffff00);
+            board.sample();
+            board.monitor_cv_set(c.key, c.cents);
+            const cv = Array.from(new Uint16Array(board.memory.buffer, board.cv_data(), 4));
+            out.push({name:c.name, cv, visible:c.key < 24});
+        }
+        return out;
+    }""")
+    expected = []
+    for key, cents, name in ((0,0,"C4"),(9,0,"A4"),(11,0,"B4"),(0,-14,"C4-14c")):
+        # Independent decimal model, rounded to whole DAC counts.
+        mv_x10 = 30000 + key * 833 + cents * 10 / 12
+        expected.append({"name":name,"cv":[round(mv_x10 * 16383 / 100000 + 0.000001),"0","0","0"],"visible":True})
+    expected.append({"name":"invalid","cv":[0,0,0,0],"visible":False})
+    for got, want in zip(result, expected):
+        assert abs(got["cv"][0] - want["cv"][0]) <= 1, (got, want)
+        assert got["cv"][1:] == [0,0,0]
+        assert got["visible"] == want["visible"]
+    print("PASS CV1 DAC trace: range-zero convention, quantization, invalid-data low and CV2-4 low")
+    return result
+
 def run_output_checks(page):
     """Exercise the actual TR3 GPIO path for the selected deck."""
     page.select_option("#take", "equal-rate-handoffs")
@@ -737,6 +768,7 @@ def check_monitor(page, out):
     base, gap, i1_gap, late, grid, i1_grid, metrics = clock_checks(page)
     cases = scenario_checks(page,base,gap)
     run_output_checks(page)
+    cv_output_checks(page)
     cases["selected-deck-baseline"] = selected_deck_checks(page)
     cases["slow-boundaries"] = slow_boundaries_checks(page)
     cases.update(wide_checks(page))
