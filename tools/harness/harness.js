@@ -49,9 +49,9 @@ function words(ptr, n) {
   return Array.from(new Uint32Array(board.memory.buffer, ptr, n));
 }
 function rack() {
-  const [player,state,period,error,age,tr1,tr2,local,usb,tick,tx,rx,keep,draws,auto,masterWait,masterTarget] =
-    words(board.clock_data(), 17);
-  return {player,state,period,error:asSigned(error)/65536,age,tr1,tr2,local,usb,tick,tx,rx,keep,draws,auto,masterWait,masterTarget};
+  const [player,state,period,error,age,tr1,tr2,local,usb,tick,tx,rx,keep,draws,auto,masterWait,masterTarget,run] =
+    words(board.clock_data(), 18);
+  return {player,state,period,error:asSigned(error)/65536,age,tr1,tr2,local,usb,tick,tx,rx,keep,draws,auto,masterWait,masterTarget,run};
 }
 function deck(p) {
   const [beats,repeats,invalid,stale,failed,status,beatAge,statusAge,bpm,position,transport,

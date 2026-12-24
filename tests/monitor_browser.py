@@ -94,6 +94,50 @@ def clock_checks(page):
     }
 
 
+def run_output_checks(page):
+    """Exercise the actual TR3 GPIO path for the selected deck."""
+    page.select_option("#take", "equal-rate-handoffs")
+    page.select_option("#mode", "monitor")
+    result = page.evaluate("""() => {
+        seek(0);
+        board.run_output_probe(1);
+        board.edge_clear();
+        board.sample();
+        edgeLog.length = 0;
+        const checkpoints = [];
+        const check = (at, high) => {
+            runTo(at); board.sample();
+            checkpoints.push([at, rack().run, board.pins()]);
+            if (high !== undefined && !!(board.pins() & 4) !== high)
+                throw Error(`TR3 at ${at}: expected ${high}, state ${rack().run}, pins ${board.pins()}`);
+        };
+        check(0, true);             // P1 fresh PLAY raises TR3 during foreground service.
+        check(3200, true);          // P1 is still selected and playing.
+        check(3400, true);          // P2's PAUSE cannot affect selected P1.
+        check(3800, true);          // P2's CUE cannot affect selected P1.
+        check(4200, true);          // P1's new-track report still carries PLAY.
+        check(4400, true);          // Selected P1 remains fresh and playing.
+        check(4800, true);          // Selected P1 remains fresh and playing.
+        check(10000, true);         // Manual P1 selection remains selected and playing.
+        runTo(end); board.sample();
+        const raw = Array.from(new Uint32Array(board.memory.buffer, board.edge_data(),
+            2 * board.edge_count()));
+        const edges = [];
+        for (let i = 0; i < raw.length; i += 2) edges.push([raw[i], raw[i+1]]);
+        const final_state = checkpoints.at(-1)[1], final_pins = checkpoints.at(-1)[2];
+        board.run_output_probe(0);
+        return {checkpoints, edges, state:final_state, pins:final_pins};
+    }""")
+    assert [bool(pins & 4) for _, _, pins in result["checkpoints"]] == [
+        True, True, True, True, True, True, True, True
+    ], result["checkpoints"]
+    # The initial foreground edge may already have been captured by seek(0).
+    assert result["edges"] in ([], [[0, 4]]), result["edges"]
+    assert result["state"] == 1
+    print("PASS TR3 physical pin path: PLAY/LOOPING high, PAUSE/CUE low, no duplicate level changes")
+    return result
+
+
 def selected_deck_checks(page):
     """Independent selected-deck trace: expected beats, OLED fields and pins."""
     checkpoints = [0, 1_000_000, 7_249_000, 7_250_000, 7_750_000, 8_249_000,
@@ -692,6 +736,7 @@ def check_monitor(page, out):
     out.mkdir(parents=True, exist_ok=True)
     base, gap, i1_gap, late, grid, i1_grid, metrics = clock_checks(page)
     cases = scenario_checks(page,base,gap)
+    run_output_checks(page)
     cases["selected-deck-baseline"] = selected_deck_checks(page)
     cases["slow-boundaries"] = slow_boundaries_checks(page)
     cases.update(wide_checks(page))

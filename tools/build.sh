@@ -12,7 +12,7 @@ case ${2:-} in
     *) echo "Usage: $0 TREE [--bench|--bench-gap|--bench-report|--bench-hold|--bench-slice|--deck-monitor]" >&2; exit 1 ;;
 esac
 image=docker.io/dewb/monome-build@sha256:1bbc89de652d246e349bf9700e1733ffa600a8f385807f59df9fb68d2b506e63
-machine=ttdj-builder
+machine=${TTDJ_PODMAN_MACHINE:-ttdj-builder}
 state=$(podman machine inspect "$machine" --format '{{.State}}')
 if [[ $state == stopped ]]; then
     podman machine start "$machine"

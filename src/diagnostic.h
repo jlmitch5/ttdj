@@ -5,6 +5,10 @@
 #include "key.h"
 
 typedef enum {
+    MON_RUN_UNKNOWN = 0, MON_RUN_HIGH, MON_RUN_LOW
+} mon_run_state;
+
+typedef enum {
     ECM_TX_DISABLED, ECM_TX_IDLE, ECM_TX_PENDING, ECM_TX_SENT,
     ECM_TX_STALL, ECM_TX_TIMEOUT, ECM_TX_ABORTED, ECM_TX_SHORT, ECM_TX_ERROR,
     ECM_TX_INVALID, ECM_TX_BUSY, ECM_TX_REJECTED
@@ -78,6 +82,7 @@ void ecm_bench_poll(void);
 void select_run(counters *counts, uint16_t adc);
 uint8_t selected_player(const counters *counts);
 void set_triggers(int quarter, int downbeat);
+void set_run_output(mon_run_state run);
 int pulse_start(uint8_t position);
 void pulse_tick(void *unused);
 uint8_t match_frame(const uint8_t *frame, unsigned size, uint8_t id);

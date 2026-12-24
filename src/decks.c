@@ -134,6 +134,16 @@ void monitor_relay_deck(const mon_deck_report *s, uint32_t at)
     if (s->key != KEY_UNKNOWN) d->key_at = at;
 }
 
+mon_run_state monitor_run_state(void)
+{
+    if (!online || master_wait) return MON_RUN_UNKNOWN;
+    const mon_deck *d = &decks[selected - 1];
+    if (!d->status_valid || mon_age(clock_ms(), d->status_at) >= MON_STATUS_MS)
+        return MON_RUN_UNKNOWN;
+    return d->transport == MON_PLAY || d->transport == MON_LOOPING ?
+        MON_RUN_HIGH : MON_RUN_LOW;
+}
+
 void monitor_link(uint32_t generation, bool ready)
 {
     if (generation == session && ready == online) return;
@@ -375,6 +385,7 @@ void monitor_snapshot(mon_snapshot *out, uint32_t now)
     out->auto_master = knob_mode == KNOB_AUTO;
     out->master_wait = master_wait;
     out->master_target = master_candidate(now);
+    out->run = monitor_run_state();
 }
 
 #ifdef TTDJ_MONITOR_SIM

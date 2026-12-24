@@ -37,6 +37,14 @@ void set_triggers(int quarter, int downbeat)
     else gpio_set_pin_low(_hardware_gate_output_pins[1]);
 }
 
+void set_run_output(mon_run_state run)
+{
+    if (run == MON_RUN_HIGH)
+        gpio_set_pin_high(_hardware_gate_output_pins[2]);
+    else
+        gpio_set_pin_low(_hardware_gate_output_pins[2]);
+}
+
 #ifndef TTDJ_DECK_MONITOR
 // Avoid libc formatting / heap use alongside interrupt-driven USB malloc.
 static void label(const char *s)
@@ -289,6 +297,7 @@ int main(void)
             mon_snapshot snapshot;
             monitor_snapshot(&snapshot, now);
             monitor_render(&snapshot);
+            set_run_output(monitor_run_state());
         }
         monitor_oled_step();
 #else

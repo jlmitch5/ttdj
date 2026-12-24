@@ -240,7 +240,8 @@ h2{margin:0 0 18px;letter-spacing:-.6px}
 .tracks{margin-top:0;gap:8px}
 #labels button,#labels span{height:33px;display:grid;place-items:center;font:600 12px var(--mono);width:36px;color:var(--muted)}
 #labels button[aria-pressed=true]{background:#f1e5b8;color:#3a2b0d}
-#beats{height:132px}
+#beats{height:119px}
+body[data-firmware="i1"] #beats{height:132px}
 #head{pointer-events:none}
 #packet{white-space:nowrap}
 .timeline .readout{font-size:11px;margin-top:9px;gap:7px}

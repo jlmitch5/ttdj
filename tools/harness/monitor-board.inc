@@ -38,6 +38,21 @@ static void render(void)
     ++draws;
 }
 
+static bool run_output_probe_enabled;
+
+static void run_output_sync(void)
+{
+    if (!run_output_probe_enabled) return;
+    set_run_output(monitor_run_state());
+    capture_edges();
+}
+
+API(run_output_probe) void run_output_probe(unsigned enabled)
+{
+    run_output_probe_enabled = enabled != 0;
+    if (run_output_probe_enabled) run_output_sync();
+}
+
 API(sample) void sample(void)
 {
     if (!foreground) return;
@@ -46,6 +61,7 @@ API(sample) void sample(void)
     monitor_service(now);
     render();
     if (draw_enabled) while (monitor_oled_step()) {}
+    run_output_sync();
 }
 
 API(link) void set_link(unsigned up)
@@ -61,6 +77,7 @@ API(link) void set_link(unsigned up)
         ecm_enable(&dev);
     }
     ecm_poll(&counts);
+    run_output_sync();
 }
 API(rx_fault) void rx_fault(void)
 {
@@ -121,6 +138,7 @@ API(advance) uint32_t advance(uint32_t target_ms)
             monitor_service(now);
             if (elapsed % 100 == 0) { monitor_select(knob); render(); }
             if (draw_enabled) monitor_oled_step();
+            run_output_sync();
         }
         mon_clock c;
         clock_snapshot(&c, now);
@@ -168,6 +186,7 @@ API(deck_signal) unsigned deck_signal(void)
     };
     memcpy(relay + 42, deck_payload, sizeof deck_payload);
     inject(relay, sizeof relay);
+    run_output_sync();
     return 1;
 }
 
@@ -182,6 +201,7 @@ API(status) void status(unsigned p, unsigned load, unsigned source, unsigned slo
         .flags=flags, .mt=mt, .motion=motion, .speed_known=speed >= 0, .cue_known=cue >= 0};
     monitor_status(p, &s, (now - age) & MON_TIME_MASK);
     monitor_service(now);
+    run_output_sync();
 }
 
 API(request_data) const uint32_t *request_data(void)
@@ -226,7 +246,7 @@ API(value) const char *value(unsigned i) { return monitor_value(i); }
 // interpret the compiler's C structure padding or boolean representation.
 API(clock_data) const uint32_t *clock_data(void)
 {
-    static uint32_t words[17];
+    static uint32_t words[18];
     monitor_snapshot(&view, now);
     mon_clock *c = &view.clock;
     words[0] = c->player; words[1] = c->state; words[2] = c->period;
@@ -234,6 +254,7 @@ API(clock_data) const uint32_t *clock_data(void)
     words[7] = c->local_beats; words[8] = view.usb; words[9] = now;
     words[10] = tx_submissions; words[11] = rx_packets; words[12] = c->keep; words[13] = draws;
     words[14] = view.auto_master; words[15] = view.master_wait; words[16] = view.master_target;
+    words[17] = view.run;
     return words;
 }
 

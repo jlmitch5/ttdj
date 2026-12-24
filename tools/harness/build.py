@@ -48,6 +48,7 @@ def source_bundle(deps):
         "clock.c", "conf_usb_host.h", "deck-relay.h", "decks.c", "diagnostic.c",
         "diagnostic.h", "ecm.c", "frame.c", "key.c", "key.h", "master-relay.h",
         "monitor.c", "monitor.h", "pulse.c")]
+    paths += ["tests/monitor_browser.py", "tests/harness.py"]
     paths += ["tools/harness/" + name for name in (
         "board.c", "build.py", "harness.js", "index.html", "inspector.js",
         "monitor-board.inc", "scenarios.py", "string.h", "style.css", "wasm/uhc.h")]

@@ -148,6 +148,7 @@ const helpControls = {
   override: ["Clear stop latch","Locally clear the selected deck’s stop latch. A later confirmed stop may set the latch again."],
   count1: ["TR1 count","Rises emitted by the board. TR1 is the quarter-beat clock."],
   count2: ["TR2 count","Rises emitted by the board. TR2 coincides with TR1 on local beat one."],
+  run: ["TR3 Run level", "High while the selected deck is freshly PLAY or LOOPING; low for an explicit non-playing transport or unknown after expiry."],
   key: ["I1 P2 key preview","Inject a separate B minor key sample with unknown Master Tempo and a +5.10% varispeed example."],
   seek: ["Replay timeline","Input and output lanes share this time axis. Scrub to rebuild state at a time. Tall input marks indicate beat one. Green tracks show pin transitions."],
   inspect: ["Signal inspector","Clock and deck values come from firmware snapshots. A filtered or stale observation can appear here without ever starting a gate."]
@@ -164,7 +165,7 @@ function panelInfo(el) {
   if (el.id === "seek" && helpTarget?.hoverAt != null) {
     const t = helpTarget.hoverAt;
     const row = helpTarget.lane;
-    const lane = ["P1 input","P2 input","TR1 output","TR2 output"][row] ?? "Timeline";
+    const lane = ["P1 input","P2 input","TR1 output","TR2 output","TR3 Run"][row] ?? "Timeline";
     const marker = take.markers.find(([us]) => Math.abs(us-t) < end * .012);
     return [lane + " · " + time(t), marker ? marker[1] + ". " + helpControls.seek[1] : helpControls.seek[1]];
   }
@@ -178,7 +179,8 @@ function panelInfo(el) {
   const trigger = /^Trigger output ([1-4])/.exec(title);
   if (trigger) {
     const n = Number(trigger[1]), high = Boolean(board.pins() & (1 << (n-1)));
-    const what = ["Quarter-beat output.","Downbeat output, high beside TR1 on beat one.","Idle gate.","Idle gate."][n-1];
+    const what = ["Quarter-beat output.","Downbeat output, high beside TR1 on beat one.",
+      "Run level from the selected deck's explicit transport.","Idle gate."][n-1];
     return [title + " · " + (high ? "high" : "low"), what + " Lamps can linger after a pin falls."];
   }
   if (title.startsWith("CV output")) return [title + " · 0 V", "The firmware initializes all CV outputs to zero."];
@@ -192,7 +194,8 @@ function paintInspector(c) {
   if (monitorMode()) {
     const source = c.auto ? (c.masterWait ? "Auto · waiting for master beats" : "Auto · P" + c.player) : "P" + c.player;
     const summary = [states[c.state] + " · " + source + " · phase " + signed(c.error,1) + " ms",
-      "Last accepted source beat " + age(c.age) + " · USB " + (c.usb ? "ready" : "down")];
+      "Last accepted source beat " + age(c.age) + " · USB " + (c.usb ? "ready" : "down"),
+      "TR3 Run " + ["unknown","high","low"][c.run]];
     const h = rackPitch();
     if (h.target !== 255) {
       summary.push("Selected key " + pitchName(h.target,h.targetCents));

@@ -68,6 +68,7 @@ typedef struct {
     mon_clock clock;
     mon_pitch pitch;
     mon_vbus vbus;
+    mon_run_state run;
     uint32_t session, now;
     uint32_t master_age[2];
     uint8_t master_role[2], master_target;
@@ -100,6 +101,7 @@ bool monitor_front_edge(bool down, uint32_t now);
 uint8_t monitor_mt_target(uint32_t now);
 uint8_t monitor_toggle_mt(uint32_t now);
 void monitor_snapshot(mon_snapshot *out, uint32_t now);
+mon_run_state monitor_run_state(void);
 
 void clock_follow(uint8_t player, bool stop);
 void clock_observe(const mon_deck *d, uint32_t at, bool jump, unsigned session);
