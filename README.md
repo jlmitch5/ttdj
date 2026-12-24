@@ -10,7 +10,7 @@ Use the knob to select **P1**, **Auto Master** or **P2**. Manual beat following 
 
 ![Deck Monitor showing P1 and P2 side by side with P2 selected and Master Tempo off](docs/images/teletype-harness.png)
 
-**Experimental replacement firmware for Teletype.** This takes the place of the stock script editor and interpreter. The rack makes the sound. The long-term goal is to play two parts alongside a DJ set, with percussion and melody on separate mixer channels. Today the outputs provide timing. The two voices and pitch CV are still on the [roadmap](docs/roadmap.md).
+**Experimental replacement firmware for Teletype.** This takes the place of the stock script editor and interpreter. The rack makes the sound. The long-term goal is to play two parts alongside a DJ set, with percussion and melody on separate mixer channels. Today the outputs provide timing and a first selected-key CV1 reference. The two complete voices, calibrated pitch and hardware validation are still on the [roadmap](docs/roadmap.md).
 
 ## Try it without a rack
 
@@ -31,7 +31,7 @@ From the repository root, run `make docs-preview`. It builds and checks the Page
 | Function | Evidence and limits |
 | --- | --- |
 | Two-deck clock | The owner tested both XDJ-XZ decks, signal interruption and sustained playback. Deck Monitor listens for classic beat broadcasts on UDP 50001 and maintains its own oscillator. |
-| Trigger outputs | TR1 and TR2 use ten nominal millisecond ticks per pulse. The clock continues through missing packets and pauses on the stock XZ relay. TR3, TR4 and CV1–4 stay at zero. |
+| Trigger and CV outputs | TR1 and TR2 use ten nominal millisecond ticks per pulse. The clock continues through missing packets and pauses on the stock XZ relay. TR3 Run follows the selected deck's fresh transport. TR4 and CV2–CV4 stay at zero. CV1 follows the selected key and MT-off speed estimate; it has not yet been measured on hardware. |
 | Deck display | The Mac relay supplies beat master, transport and analyzed keys for tracks on the XZ’s USB media. The two OLED columns track separate decks. |
 | Master Tempo | [The owner tested the front button](docs/bench-log.md#deck-monitor-and-local-master-tempo). A star marks a local setting. Both start on. Match them to the XZ lights manually. In Auto a press targets the current master and is ignored when ownership is unclear. |
 | Bidirectional Ethernet | A separate [I1 bench build](docs/stage-8b-bench.md) exchanged raw Ethernet frames on an isolated cable. Deck Monitor is receive-only. |

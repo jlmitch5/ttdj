@@ -25,6 +25,8 @@ This index is the front door for durable documentation. Routine operation appear
 
 The last verified hardware image is the checkpoint 4 Deck Monitor build, recorded on **2026-12-22** in [the bench log](bench-log.md#2026-12-22--deck-monitor-checkpoint-4-installed-and-aligned). It passed 120, 127 and accelerated ≈250 BPM audio-aligned TR1 checks. A USB voltage meter was not available. Earlier Apollo/I1 timing results are comparisons only.
 
+The current source has **TR3 Run** from the selected deck's transport and **CV1** from its analyzed key and pitch estimate. CV1 uses the proposed Doepfer A-110 range-zero convention: 0 V at C1, C4 at 3.000 V and A4 at 3.750 V. CV2–CV4 remain at zero. The CV1 revision has native, browser and AVR32 image evidence, but it has not been installed or measured on the rack; the checkpoint 4 hardware results do not establish its voltage, oscillator tracking or settling behavior.
+
 ## Design background
 
 | Guide | Status | Read this when… |
