@@ -13,6 +13,7 @@ All paths below are relative to the repository root. The [public replay CSV](../
 | [Which firmware and tests produced these results?](#firmware-and-regressions) | [Bench log](bench-log.md) and [host tests](../tests/host.c) | Build, simulation and device readback evidence |
 | [How did Deck Monitor handle WIDE moves and startup VBUS?](bench-log.md#2026-12-21--offline-deck-monitor-clock-and-vbus) | `build/offline-steps-1-3.4zTQ4O6N/` | Native C, offline Chromium and AVR32 image audit |
 | [How does the installed clock align with XZ audio?](bench-log.md#2026-12-22--deck-monitor-checkpoint-4-installed-and-aligned) | `build/deck-monitor-audio.94zF7J/` | XDJ-XZ → Teletype, TR1 and XZ master → Apollo 1/3 |
+| [What did the TR3 Run installation verify?](bench-log.md#2026-12-23--tr3-run-installed-and-functionally-verified) | Bench log | DFU validation and owner-observed relay/transport/TR1–TR3 behavior |
 | [What did the rack show after a power cycle?](bench-log.md#2026-12-21--rack-startup-observation) | Bench log | Owner-reported Deck Monitor OLED |
 
 **Keep the local evidence.** [Git ignores `build/`](../.gitignore). A fresh clone includes the replay fixture. It omits audio, raw network logs, generated reports, local analysis scripts and firmware snapshots. The clock ZIP covers the six replay takes only. Preserve the other directories separately if moving machines. Stock recovery files live outside the checkout. The [roadmap](roadmap.md#whats-left-on-the-bench) lists remaining hardware and app work.

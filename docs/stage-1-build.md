@@ -4,6 +4,8 @@
 
 ## Rebuild on Apple Silicon
 
+For current firmware builds or a stalled VM, follow the [builder preflight and recovery procedure](getting-started.md#apple-silicon-builder-recovery). The steps below reproduce the historical Stage 1 baseline.
+
 Run from the TeletypeDJ checkout. Use a running Podman machine with a host directory mounted at the same path inside the VM. Set `stage_root` to that directory and `machine` to its Podman connection. For a new machine, the following creates a dedicated mount. Use a fresh machine name if `ttdj-builder` already exists.
 
 ```sh

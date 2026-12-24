@@ -35,6 +35,8 @@ From the repository root, run `make docs-preview`. The target installs Markdown 
 
 For an AVR32 application image, use the fresh-export, test, build and audit sequence in [Getting started](docs/getting-started.md#firmware-builds). Pass the same variant flags to test, build and image-check commands. Record the revision, flags, uncommitted diff, hashes and test summaries together.
 
+Preflight the named Podman machine, guest mount and pinned compiler before an AVR32 build. Keep VM start, preflight, build and stop in one host command session so the VM survives through the build. Follow the [builder recovery procedure](docs/getting-started.md#apple-silicon-builder-recovery) for host permission errors and stalled boots. Bound each VM attempt, check the first boot error before retrying, and use a persistent same-path share. Treat Ignition emergency mode as a failed boot and preserve the existing VM and its evidence.
+
 ## Firmware and bench rules
 
 - Get explicit authorization for hardware writes, flashing and live network operations. Guide one physical action at a time and wait for the observation.

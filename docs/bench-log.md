@@ -500,3 +500,9 @@ The owner reported two 32-bar audio takes plus a fast-playback take. Each Apollo
 | Accelerated playback near 250 BPM | 291 TR1 transient rises over 69.72 s. Median interval **240.000 ms**, range **238.889–242.222 ms**, implied **250.000 BPM**, with no interval outside a ±5 ms window. The noisier XZ reference channel prevented a paired edge-offset score. |
 
 These takes satisfy checkpoint 4’s steady 120 and 127 BPM gate-versus-audio requirement. They do not score handoffs, WIDE ramps, slow playback, TR2 against audio, a triggered voice attack, or sustained 250 BPM traffic. A separate audio-triggered voice remains unmeasured. The empty-port voltage check was skipped because no meter was available.
+
+## 2026-12-23 · TR3 Run installed and functionally verified
+
+The owner authorized installation of the audited TR3 Run application image. The sole DFU target reported family `0x20`, product `0x02` and bootloader `0x03`. The candidate SHA-256 was rechecked as `2a7ffe9905072f5a1cd0f2d8e06e6bb1f4d34fd457e5929098e935221c919177`. dfu-programmer erased and blank-checked the application/settings range, programmed 0x8200 bytes with bootloader protection, and validated the image successfully. The documented `start` command exited 0. Local evidence is under `build/tr3-run-install/`.
+
+The first background relay attempt exited immediately; running one foreground `key-bridge --monitor en7` instance restored relay delivery. The owner reported that Auto Master, transport, track/key fields, play/pause/loop display and TR1/TR2 pulses worked, and that TR3 responded to play/pause. This was a functional OLED/output observation during live playback, not an independently timed electrical recording. No USB voltage measurement was made.

@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.3 — 2026-12-23
+
+### Firmware and clock
+
+- Added TR3 Run: high for a fresh selected-deck `PLAY` or `LOOPING` transport and low for explicit non-playing transport, status expiry, USB loss or an unresolved Auto handoff.
+- Preserved TR1 quarter-note and TR2 beat-one pulses; TR4 and CV1–4 remain low.
+- Added native and browser tests that exercise the actual TR3 GPIO path and its captured level changes.
+
+### Bench evidence
+
+- Installed the audited TR3 application image with bootloader protection. dfu-programmer erased, programmed 0x8200 bytes and validated the application successfully.
+- Verified on hardware with one `key-bridge --monitor en7` relay: Auto Master, transport, track/key fields and TR1/TR2 pulses worked together. TR3’s Play/Pause behavior was owner-confirmed.
+
+### Build and packaging
+
+- Documented AVR32 builder preflight and recovery from stale mounts, stalled boots and registry authentication failures.
+- Added `TTDJ_PODMAN_MACHINE` to select a dedicated builder connection for the pinned AVR32 toolchain.
+- Included the browser harness tests in the offline source ZIP.
+
+### Known limitations
+
+- The hardware TR3 check was a functional observation, not an independently timed electrical recording.
+- Full-set handoffs, WIDE ramps, slow playback, TR2-versus-audio and a triggered modular voice remain unmeasured.
+- Auto Master, explicit transport and analyzed-key display require the Mac monitor relay; standalone lookup is not implemented.
+- USB voltage was not measured.
+
 ## v0.2 — 2026-12-22
 
 ### Firmware and clock

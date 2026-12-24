@@ -50,7 +50,7 @@ Flashing erases the existing application and settings, including scenes and cali
 
 ## Firmware builds
 
-For AVR32 cross-compilation, follow the [Stage 1 VM and compiler setup](stage-1-build.md) and use its VM-shared `stage_root` directory as the export destination. The helper expects the dedicated Podman connection `ttdj-builder` and the cached builder image pinned by digest. Use a separate fresh export for each firmware variant. This example builds and audits Deck Monitor.
+For AVR32 cross-compilation, [preflight the dedicated Podman builder](#apple-silicon-builder-recovery) and set `stage_root` to its verified share. The build helper defaults to `ttdj-builder`. Set `TTDJ_PODMAN_MACHINE` to select a different dedicated machine and connection. Use a separate fresh export for each firmware variant. This example builds and audits Deck Monitor.
 
 ```sh
 set -eu
@@ -61,6 +61,51 @@ python3 -B tools/check-stage2.py "$tree/multipass/monome_euro/teletype" --deck-m
 ```
 
 For I1, pass `--bench-slice` to the test and build helpers and `--stage 8 --bench --create` to the checker. For default Stage 8A, run the test and build helpers without a variant flag and pass `--stage 8 --create` to the checker. Source and flags must match the intended variant. Earlier stage notes are historical records and may require local snapshots absent from the public repository. Do not flash a raw `multipass_tt.hex`. It contains startup-region data. This is a build and audit procedure only.
+
+### Apple Silicon builder recovery
+
+Run `podman machine list` from a host shell. A sandbox error opening a Podman lock file under `~/.config/containers` calls for the host-permitted execution route. Check the existing machine and connection before creating a replacement.
+
+Start a stopped builder explicitly so its startup output is visible. Keep start, preflight, build and stop in one host command session. On this Mac a command session ended after Podman reported a successful start, but the VM was down by the next command. Allow up to 90 seconds for boot and 15 seconds per preflight probe. If the start hangs, inspect the AppleHV boot log at `${TMPDIR%/}/podman/<machine>.log` and the machine state. `ignition-files.service` failure followed by emergency mode means the guest cannot serve Podman. Stop that dedicated machine if it is still running, retain the disk and log, and use a separately named builder. Avoid retrying the same failed boot or resetting other Podman machines.
+
+For a fresh builder, use a persistent directory with the same absolute path on the Mac and in the guest. Run these commands from the checkout root. Initialize and start in separate steps so registry errors and boot errors are visible independently. [Podman machine initialization](https://docs.podman.io/en/v5.8.2/markdown/podman-machine-init.1.html)
+
+```sh
+export TTDJ_PODMAN_MACHINE=ttdj-avr32-builder
+machine=$TTDJ_PODMAN_MACHINE
+mkdir -p build/avr32-vm
+stage_root="$(pwd -P)/build/avr32-vm"
+podman machine init --cpus 3 --memory 4096 --disk-size 15 \
+  --volume "$stage_root:$stage_root" "$machine"
+```
+
+If Quay rejects existing credentials for the public base image, use `--image "$base"` on the init command. Fetch the AppleHV ARM64 disk anonymously from the official registry and keep stored credentials intact. Set `vm_tag` to match the installed Podman major and minor version. This example uses 5.8 and verifies the downloaded disk layer before init. The VM disk and the compiler container are separate images.
+
+```sh
+registry=https://quay.io/v2/podman/machine-os
+vm_tag=5.8
+manifest=$(curl -fsS --max-time 20 -H 'Accept: application/vnd.oci.image.index.v1+json' \
+  "$registry/manifests/$vm_tag" | jq -er '.manifests[] | select(.platform.architecture == "aarch64" and .annotations.disktype == "applehv") | .digest')
+layer=$(curl -fsS --max-time 20 -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
+  "$registry/manifests/$manifest" | jq -er '.layers[0].digest')
+base="$stage_root/podman-machine.aarch64.applehv.raw.zst"
+curl -fLSs --max-time 200 -o "$base.part" "$registry/blobs/$layer" &&
+  printf '%s  %s\n' "${layer#sha256:}" "$base.part" | shasum -a 256 -c - &&
+  mv "$base.part" "$base"
+```
+
+Set `machine` and `stage_root` for the chosen builder, and export `TTDJ_PODMAN_MACHINE="$machine"`. Start it if stopped, then verify the actual guest mount and the pinned compiler on that connection. Pull the pinned image once on that connection if it is absent, then repeat the inspection. Stop the dedicated VM in the same host command session when finished if you started it for this build.
+
+```sh
+image=docker.io/dewb/monome-build@sha256:1bbc89de652d246e349bf9700e1733ffa600a8f385807f59df9fb68d2b506e63
+podman machine start "$machine"
+podman machine ssh "$machine" "findmnt --mountpoint $(printf '%q' "$stage_root") -n -o FSTYPE"
+podman --connection "$machine" image inspect --format '{{.Os}}/{{.Architecture}} {{.Digest}}' "$image"
+# Only if image inspect reports the image is missing:
+# podman --connection "$machine" pull --platform linux/arm64 "$image"
+```
+
+Proceed when the guest reports the configured mount and image inspection reports `linux/arm64` with the pinned digest. Build and audit from a fresh export under that share before preparing the Teletype for a firmware update.
 
 ### Deck Monitor USB warnings
 
