@@ -43,7 +43,9 @@ Preflight the named Podman machine, guest mount and pinned compiler before an AV
 - Verify the installed image before assigning a measurement to it. Confirm the screen, build identifier and image evidence. Historical I1/Stage 8B timing is not Deck Monitor timing.
 - Verify stock backups and the recovery path before an authorized flash. Preserve the bootloader. Never flash raw `multipass_tt.hex`; it contains startup-region records. Use only the audited application image for the intended revision.
 - Keep Deck Monitor receive-only and startup outputs low. Do not enable runtime flash writes, raw-frame senders or extra network traffic as part of a routine test.
+- Every CV1 update must use the shared `monitor_cv1_update()` path, which sets the DAC target and calls `dac_update_now()` to transmit all four DAC channels over SPI. Keep CV2–CV4 low and startup outputs low. A `dac_set_value_noslew()` call alone is not physical output. After any DAC-path change, prove the physical path with a temporary hardcoded 5 V image before declaring CV1 operational.
 - Use the tested full-speed CDC-ECM RTL8153 adapter. For direct beats, connect XDJ-XZ LINK (EXTENSION) to the adapter and Teletype. For the Mac relay, put the Mac on LINK (EXTENSION) and Teletype on spare CH4 LINK, verify the isolated wired interface, leave player numbers 3 and 4 free, quit rekordbox, and run one `key-bridge --monitor` instance.
+- Harness tests must distinguish DAC targets from physically transmitted values. A CV test must fail if the physical refresh is omitted; do not treat a target DAC value as proof of voltage.
 - Append dated observations to [the bench log](docs/bench-log.md), then add a short pointer to [the evidence index](docs/test-data.md). Do not commit private captures, MAC addresses, generated frames or raw bench logs.
 
 ## Documentation and plans

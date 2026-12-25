@@ -31,7 +31,7 @@ From the repository root, run `make docs-preview`. It builds and checks the Page
 | Function | Evidence and limits |
 | --- | --- |
 | Two-deck clock | The owner tested both XDJ-XZ decks, signal interruption and sustained playback. Deck Monitor listens for classic beat broadcasts on UDP 50001 and maintains its own oscillator. |
-| Trigger and CV outputs | TR1 and TR2 use ten nominal millisecond ticks per pulse. The clock continues through missing packets and pauses on the stock XZ relay. TR3 Run follows the selected deck's fresh transport. TR4 and CV2–CV4 stay at zero. CV1 follows the selected key and MT-off speed estimate; it has not yet been measured on hardware. |
+| Trigger and CV outputs | TR1 and TR2 use ten nominal millisecond ticks per pulse. The clock continues through missing packets and pauses on the stock XZ relay. TR3 Run follows the selected deck's fresh transport. TR4 and CV2–CV4 stay at zero. CV1 follows the selected key and MT-off speed estimate; a fixed 5 V test and the production DAC path have moved an oscillator on hardware. Absolute voltage calibration and tracking measurements remain open. |
 | Deck display | The Mac relay supplies beat master, transport and analyzed keys for tracks on the XZ’s USB media. The two OLED columns track separate decks. |
 | Master Tempo | [The owner tested the front button](docs/bench-log.md#deck-monitor-and-local-master-tempo). A star marks a local setting. Both start on. Match them to the XZ lights manually. In Auto a press targets the current master and is ignored when ownership is unclear. |
 | Bidirectional Ethernet | A separate [I1 bench build](docs/stage-8b-bench.md) exchanged raw Ethernet frames on an isolated cable. Deck Monitor is receive-only. |
