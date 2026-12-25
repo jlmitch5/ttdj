@@ -82,8 +82,11 @@ def linker():
 
 def compile_board(deps, tmp, monitor=False):
     # The host board supplies these peripherals, as in tools/test.sh.
-    for name in "assert stdlib intc sysclk conf_board module init_common adc dac screen timers".split():
+    for name in "assert stdlib intc sysclk conf_board module init_common adc screen timers".split():
         (tmp / (name + ".h")).touch()
+    (tmp / "dac.h").write_text(
+        "void dac_set_value_noslew(unsigned char, unsigned short);\n"
+        "void dac_update_now(void);\n")
     (tmp / "screen.h").write_text(
         "void screen_draw_region(unsigned char, unsigned char, unsigned char, unsigned char, unsigned char *);\n")
     (tmp / "print_funcs.h").write_text("#define print_dbg(...) ((void)0)\n")

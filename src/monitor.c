@@ -2,7 +2,19 @@
 #include "monitor.h"
 #include "font.h"
 #include "screen.h"
+#ifdef TTDJ_MONITOR_SIM
+void dac_set_value_noslew(uint8_t n, uint16_t v);
+void dac_update_now(void);
+#else
+#include "dac.h"
+#endif
 #include <string.h>
+
+void monitor_cv1_update(const mon_pitch *pitch)
+{
+    dac_set_value_noslew(0, monitor_cv1_code(pitch));
+    dac_update_now(); // transmit all four DAC channels over SPI
+}
 
 #define FIELD(id, p, x, row, w) {MON_FIELD_##id, p, x, (row) * 8, w}
 #define DECK(p, x) \

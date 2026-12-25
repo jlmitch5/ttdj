@@ -45,12 +45,13 @@ int strcmp(const char *a, const char *b) { return strncmp(a, b, SIZE_MAX); }
 
 static uint8_t oled[128 * 64], gates[4];
 #ifdef TTDJ_DECK_MONITOR
-static uint16_t cv[4];
+static uint16_t cv[4], physical_cv[4];
 static bool sim_vbus_high = true, sim_host_mode = true;
 #define Is_otg_vbus_high() sim_vbus_high
 #define Is_otg_id_host() sim_host_mode
-#define init_dacs() memset(cv, 0, sizeof cv)
-#define dac_set_value_noslew(n,v) (cv[n] = (v))
+#define init_dacs() (memset(cv, 0, sizeof cv), memset(physical_cv, 0, sizeof physical_cv))
+void dac_set_value_noslew(uint8_t n, uint16_t v) { cv[n] = v; }
+void dac_update_now(void) { memcpy(physical_cv, cv, sizeof cv); }
 #else
 #define init_dacs()
 #endif

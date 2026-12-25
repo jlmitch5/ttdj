@@ -106,23 +106,26 @@ def cv_output_checks(page):
         for (const c of cases) {
             board.boot_at(3072, 0x7fffff00);
             board.sample();
-            board.monitor_cv_set(c.key, c.cents);
+            board.monitor_cv_target(c.key, c.cents);
+            const target = Array.from(new Uint16Array(board.memory.buffer, board.cv_target_data(), 4));
+            board.monitor_cv_commit();
             const cv = Array.from(new Uint16Array(board.memory.buffer, board.cv_data(), 4));
-            out.push({name:c.name, cv, visible:c.key < 24});
+            out.push({name:c.name, cv, target, visible:c.key < 24});
         }
         return out;
     }""")
     expected = []
     for key, cents, name in ((0,0,"C4"),(9,0,"A4"),(11,0,"B4"),(0,-14,"C4-14c")):
         # Independent decimal model, rounded to whole DAC counts.
-        mv_x10 = 30000 + key * 833 + cents * 10 / 12
+        mv_x10 = 30000 + key * 833 + cents * 100 / 12
         expected.append({"name":name,"cv":[round(mv_x10 * 16383 / 100000 + 0.000001),"0","0","0"],"visible":True})
     expected.append({"name":"invalid","cv":[0,0,0,0],"visible":False})
     for got, want in zip(result, expected):
         assert abs(got["cv"][0] - want["cv"][0]) <= 1, (got, want)
+        assert abs(got["target"][0] - want["cv"][0]) <= 1, (got, want)
         assert got["cv"][1:] == [0,0,0]
         assert got["visible"] == want["visible"]
-    print("PASS CV1 DAC trace: range-zero convention, quantization, invalid-data low and CV2-4 low")
+    print("PASS CV1 DAC trace: physical refresh, range-zero convention, quantization, invalid-data low and CV2-4 low")
     return result
 
 def run_output_checks(page):

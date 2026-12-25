@@ -12,9 +12,10 @@ if [[ ${2:-} == --deck-monitor ]]; then
     font="$tree/multipass/monome_euro/libavr32/src"
     shim="$tree/monitor-headers"
     mkdir -p "$shim"
-    for header in intc sysclk conf_board module init_common adc dac timers; do
+    for header in intc sysclk conf_board module init_common adc timers; do
         touch "$shim/$header.h"
     done
+    printf 'void dac_set_value_noslew(unsigned char, unsigned short);\nvoid dac_update_now(void);\n' > "$shim/dac.h"
     printf 'void screen_draw_region(unsigned char, unsigned char, unsigned char, unsigned char, unsigned char *);\n' > "$shim/screen.h"
     printf '#define print_dbg(...) ((void)0)\n' > "$shim/print_funcs.h"
     cc -std=c99 -I"$shim" -DU32=uint32_t -include stdint.h -c "$font/font.c" -o "$tree/monitor-font.o"

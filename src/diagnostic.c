@@ -298,7 +298,7 @@ int main(void)
             monitor_snapshot(&snapshot, now);
             monitor_render(&snapshot);
             set_run_output(monitor_run_state());
-            dac_set_value_noslew(0, monitor_cv1_code(&snapshot.pitch));
+            monitor_cv1_update(&snapshot.pitch);
         }
         monitor_oled_step();
 #else

@@ -109,22 +109,34 @@ API(vbus_data) const uint32_t *vbus_data(void)
     return words;
 }
 
-API(cv_nonzero) unsigned cv_nonzero(void) { return cv[0] | cv[1] | cv[2] | cv[3]; }
-API(cv_data) const uint16_t *cv_data(void) { return cv; }
+API(cv_nonzero) unsigned cv_nonzero(void) { return physical_cv[0] | physical_cv[1] | physical_cv[2] | physical_cv[3]; }
+API(cv_data) const uint16_t *cv_data(void) { return physical_cv; }
+API(cv_target_data) const uint16_t *cv_target_data(void) { return cv; }
 
 #ifdef __wasm__
 API(monitor_cv_set) void monitor_cv_set(unsigned key, int cents)
 {
     mon_pitch p = {.target=key, .target_cents=cents, .visible=key < 24};
-    dac_set_value_noslew(0, monitor_cv1_code(&p));
+    monitor_cv1_update(&p);
 }
 #endif
+
+API(monitor_cv_target) void monitor_cv_target(unsigned key, int cents)
+{
+    mon_pitch p = {.target=key, .target_cents=cents, .visible=key < 24};
+    dac_set_value_noslew(0, monitor_cv1_code(&p));
+}
+
+API(monitor_cv_commit) void monitor_cv_commit(void)
+{
+    dac_update_now();
+}
 
 static void cv_output_sync(void)
 {
     mon_snapshot snapshot;
     monitor_snapshot(&snapshot, now);
-    dac_set_value_noslew(0, monitor_cv1_code(&snapshot.pitch));
+    monitor_cv1_update(&snapshot.pitch);
 }
 
 API(boot_empty) void boot_empty(uint16_t adc, uint32_t offset)

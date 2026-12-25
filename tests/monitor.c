@@ -18,6 +18,9 @@ const uint32_t *clock_data(void);
 const uint32_t *deck_data(unsigned p);
 const uint32_t *pitch_data(void);
 const uint16_t *cv_data(void);
+const uint16_t *cv_target_data(void);
+void monitor_cv_target(unsigned key, int cents);
+void monitor_cv_commit(void);
 const uint32_t *request_data(void);
 const void *edge_data(void);
 unsigned read_edge_count(void);
@@ -178,7 +181,7 @@ static void manual_mt(void)
     assert(deck_signal());
     advance(864); sample();
     assert(!deck_data(2)[35] && pitch_data()[6] && pitch_data()[2] == 0);
-    assert(cv_data()[0] == 4913);
+    assert(cv_data()[0] == 4895);
     advance(1000);
     deliver(2,2);
     advance(1260); sample();
@@ -227,14 +230,19 @@ static void cv1_reference(void)
     status(2, 11, 1, 2, 1, MON_PLAY, 7, 0, 0, 0x10820d, 0, -1, 0, 0);
     sample();
     assert(pitch_data()[0] == 10 && (int32_t)pitch_data()[1] == -46);
-    assert(pitch_data()[6] && cv_data()[0] == 6273);
+    assert(pitch_data()[6] && cv_data()[0] == 6216);
     status(2, 11, 1, 2, 1, MON_PLAY, 7, 0, 1, 0x10820d, 0, -1, 0, 0);
     sample();
     assert(pitch_data()[0] == 9 && pitch_data()[6] && cv_data()[0] == 6143);
     status(2, 11, 1, 2, 1, MON_PLAY, 7, 0, 0, 0, 0, -1, 0, 0);
     sample();
     assert(!pitch_data()[6] && !cv_nonzero());
-    puts("PASS CV1 A4 reference: startup and invalid data low, MT-off unity and +6% held, CV2-4 low");
+    // DAC targets are not physical output until the SPI refresh is sent.
+    monitor_cv_target(9, 0);
+    assert(cv_target_data()[0] == 6143 && !cv_nonzero());
+    monitor_cv_commit();
+    assert(cv_data()[0] == 6143);
+    puts("PASS CV1 A4 reference: startup and invalid data low, MT-off unity and +6% held, CV2-4 low, physical DAC refresh required");
 }
 
 static void key_reference(void)

@@ -274,7 +274,7 @@ uint16_t monitor_cv1_code(const mon_pitch *p)
     // Work in tenths of a millivolt to preserve the fractional semitone
     // before quantizing to the driver's 16383-count 10 V range.
     int32_t millivolts_x10 = 30000 + (int32_t)(p->target % 12) * 833 +
-        (int32_t)p->target_cents * 10 / 12;
+        (int32_t)p->target_cents * 100 / 12;
     if (millivolts_x10 < 0) return 0;
     return ((uint32_t)millivolts_x10 * 16383u + 5000u) / 100000u;
 }
